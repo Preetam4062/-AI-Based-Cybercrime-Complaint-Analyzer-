@@ -80,8 +80,8 @@ cybersense/
 
 ### 1. Clone the repository
 ```bash
-git clone https://github.com/Preetam4062/-AI-Based-Cybercrime-Complaint-Analyzer-.git
-cd -AI-Based-Cybercrime-Complaint-Analyzer-
+git clone https://github.com/abhishek22-03/CyberSense-AI-Platform.git
+cd CyberSense-AI-Platform
 ```
 
 ### 2. Setup the Backend
