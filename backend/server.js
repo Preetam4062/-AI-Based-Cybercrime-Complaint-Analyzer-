@@ -29,10 +29,16 @@ app.use('/api', limiter);
 // Route files
 const auth = require('./routes/authRoutes');
 const complaints = require('./routes/complaintRoutes');
+const reports = require('./routes/reportRoutes');
+const chat = require('./routes/chatRoutes');
+const threats = require('./routes/threatRoutes');
 
 // Mount routers
 app.use('/api/auth', auth);
 app.use('/api/complaints', complaints);
+app.use('/api/reports', reports);
+app.use('/api/chat', chat);
+app.use('/api/threats', threats);
 
 // Health Route
 app.get('/api/health', (req, res) => res.json({ status: 'ok', message: 'CyberSense Core Online' }));
