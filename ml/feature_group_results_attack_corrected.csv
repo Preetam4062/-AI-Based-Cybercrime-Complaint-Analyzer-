@@ -1,0 +1,4 @@
+Experiment,Features,Accuracy,Attack_Precision,Attack_Recall,Attack_F1,Attack_ROC_AUC,Attack_Average_Precision,Attack_TP,Attack_FN,Normal_FP,Normal_TN
+All features,103,1.0,1.0,1.0,1.0,1.0,1.0,49192,0,0,808
+Without timing features,99,0.98934,0.9991588190640324,0.989998373719304,0.9945575035993995,0.9944489711158057,0.9998985238775185,48700,492,41,767
+Timing features only,4,1.0,1.0,1.0,1.0,1.0,1.0,49192,0,0,808

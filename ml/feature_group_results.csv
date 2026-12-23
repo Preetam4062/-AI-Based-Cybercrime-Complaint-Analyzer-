@@ -1,0 +1,4 @@
+Experiment,Features,Accuracy,Precision,Recall,F1,ROC_AUC,TN,FP,FN,TP
+All features,103,1.0,1.0,1.0,1.0,1.0,49184,0,0,816
+Without timing features,99,0.98918,0.609387430389817,0.9387254901960784,0.7390255668113844,0.9947609322376478,48693,491,50,766
+Timing features only,4,1.0,1.0,1.0,1.0,1.0,49184,0,0,816

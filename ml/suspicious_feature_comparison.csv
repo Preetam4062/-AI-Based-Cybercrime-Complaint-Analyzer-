@@ -1,0 +1,3 @@
+model,features,accuracy,balanced_accuracy,precision,recall,f1,roc_auc,pr_auc
+MODEL A — All shared input features,103,1.0,1.0,1.0,1.0,1.0,1.0,1.0
+"MODEL B — Excluding FPT, LPT, STT, SIT",99,0.9888543256924437,0.9347074131642752,0.617533718689788,0.8786840301576422,0.7253182461103254,0.9866997407702511,0.6936228439617855

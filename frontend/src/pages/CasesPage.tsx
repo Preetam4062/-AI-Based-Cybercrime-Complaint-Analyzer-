@@ -1,183 +1,1031 @@
-import React, { useState, useContext } from 'react';
-import { AppContext } from '../context/AppContext';
+import React, {
+  useState,
+  useEffect,
+  useMemo,
+  useContext,
+  useCallback,
+} from 'react';
+
 import { PageContainer } from '@/components/layout/PageContainer';
 import { ToastContext } from '../context/ToastContext';
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { FolderOpen, Download, Search, ArrowUpDown, Eye } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import api from '../services/api';
 
-const SEV_COLOR: Record<string, string> = { 
-  'CRITICAL': 'text-red-400 bg-red-500/10 border-red-500/30', 
-  'HIGH RISK': 'text-orange-400 bg-orange-500/10 border-orange-500/30', 
-  'MEDIUM': 'text-blue-400 bg-blue-500/10 border-blue-500/30' 
+/* =============================================================
+   TYPES
+============================================================= */
+
+interface Complaint {
+  _id: string;
+  incidentType: string;
+  description: string;
+  status: string;
+  createdAt: string;
+  user?: string;
+}
+
+/* =============================================================
+   COLORS
+============================================================= */
+
+const STATUS_COLOR: Record<string, string> = {
+  Pending:
+    'text-slate-400 bg-slate-500/10 border-slate-500/20',
+
+  'Under Review':
+    'text-orange-400 bg-orange-500/10 border-orange-500/20',
+
+  Investigating:
+    'text-blue-400 bg-blue-500/10 border-blue-500/20',
+
+  Resolved:
+    'text-emerald-400 bg-emerald-500/10 border-emerald-500/20',
 };
 
+/* =============================================================
+   FILTER OPTIONS
+============================================================= */
+
+const INCIDENT_TYPES = [
+  'Phishing',
+  'Malware',
+  'Data Breach',
+  'Identity Theft',
+  'Other',
+];
+
+const STATUS_TYPES = [
+  'Pending',
+  'Under Review',
+  'Investigating',
+  'Resolved',
+];
+
+/* =============================================================
+   CASES PAGE
+============================================================= */
+
 export default function CasesPage() {
-  const { cases } = useContext(AppContext);
   const { showToast } = useContext(ToastContext);
+
+  const [cases, setCases] = useState<Complaint[]>([]);
+  const [loading, setLoading] = useState(true);
+
   const [search, setSearch] = useState('');
   const [filterType, setFilterType] = useState('');
   const [filterStatus, setFilterStatus] = useState('');
+
   const [sortCol, setSortCol] = useState('date');
   const [sortAsc, setSortAsc] = useState(false);
 
-  const filtered = cases
-    .filter((c: any) => {
-      const q = search.toLowerCase();
-      return (
-        (c.id.toLowerCase().includes(q) || c.type.toLowerCase().includes(q)) &&
-        (!filterType   || c.type   === filterType) &&
-        (!filterStatus || c.status === filterStatus)
+  const [selectedCase, setSelectedCase] =
+    useState<Complaint | null>(null);
+
+  /* =========================================================
+     LOAD CASES
+  ========================================================= */
+
+  const loadCases = useCallback(async () => {
+    try {
+      setLoading(true);
+
+      const response = await api.get('/complaints');
+
+      const complaints = response.data?.data;
+
+      if (!Array.isArray(complaints)) {
+        throw new Error('Invalid cases response from server');
+      }
+
+      setCases(complaints);
+    } catch (error: any) {
+      console.error(
+        '[CASES] Failed to load cases:',
+        error
       );
-    })
-    .sort((a: any, b: any) => {
-      let va = a[sortCol], vb = b[sortCol];
-      if (sortCol === 'loss') { va = Number(va); vb = Number(vb); }
-      return sortAsc ? (va < vb ? -1 : 1) : (va > vb ? -1 : 1);
+
+      const message =
+        error?.response?.data?.error ||
+        'Unable to load your cases.';
+
+      showToast(message, 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, [showToast]);
+
+  useEffect(() => {
+    loadCases();
+  }, [loadCases]);
+
+  /* =========================================================
+     CASE ID
+  ========================================================= */
+
+  const getCaseId = (id: string) => {
+    if (!id) {
+      return '—';
+    }
+
+    return `CY-${id.slice(-8).toUpperCase()}`;
+  };
+
+  /* =========================================================
+     DATE FORMAT
+  ========================================================= */
+
+  const formatDate = (date: string) => {
+    if (!date) {
+      return '—';
+    }
+
+    const parsedDate = new Date(date);
+
+    if (Number.isNaN(parsedDate.getTime())) {
+      return '—';
+    }
+
+    return parsedDate.toLocaleDateString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
+  };
+
+  /* =========================================================
+     SEARCH + FILTER + SORT
+  ========================================================= */
+
+  const filtered = useMemo(() => {
+    const result = cases.filter((item) => {
+      const query = search.trim().toLowerCase();
+
+      const caseId = getCaseId(item._id).toLowerCase();
+      const type = String(
+        item.incidentType || ''
+      ).toLowerCase();
+
+      const description = String(
+        item.description || ''
+      ).toLowerCase();
+
+      const status = String(
+        item.status || ''
+      ).toLowerCase();
+
+      const matchesSearch =
+        !query ||
+        caseId.includes(query) ||
+        type.includes(query) ||
+        description.includes(query) ||
+        status.includes(query);
+
+      const matchesType =
+        !filterType ||
+        item.incidentType === filterType;
+
+      const matchesStatus =
+        !filterStatus ||
+        item.status === filterStatus;
+
+      return (
+        matchesSearch &&
+        matchesType &&
+        matchesStatus
+      );
     });
 
-  const handleSort = (col: string) => {
-    if (sortCol === col) setSortAsc(a => !a);
-    else { setSortCol(col); setSortAsc(true); }
+    result.sort((a, b) => {
+      let valueA: string | number;
+      let valueB: string | number;
+
+      switch (sortCol) {
+        case 'id':
+          valueA = getCaseId(a._id).toLowerCase();
+          valueB = getCaseId(b._id).toLowerCase();
+          break;
+
+        case 'type':
+          valueA = String(
+            a.incidentType || ''
+          ).toLowerCase();
+
+          valueB = String(
+            b.incidentType || ''
+          ).toLowerCase();
+          break;
+
+        case 'status':
+          valueA = String(
+            a.status || ''
+          ).toLowerCase();
+
+          valueB = String(
+            b.status || ''
+          ).toLowerCase();
+          break;
+
+        case 'date':
+        default:
+          valueA =
+            new Date(a.createdAt).getTime() || 0;
+
+          valueB =
+            new Date(b.createdAt).getTime() || 0;
+
+          break;
+      }
+
+      if (valueA === valueB) {
+        return 0;
+      }
+
+      const comparison =
+        valueA < valueB ? -1 : 1;
+
+      return sortAsc
+        ? comparison
+        : -comparison;
+    });
+
+    return result;
+  }, [
+    cases,
+    search,
+    filterType,
+    filterStatus,
+    sortCol,
+    sortAsc,
+  ]);
+
+  /* =========================================================
+     SORT
+  ========================================================= */
+
+  const handleSort = (column: string) => {
+    if (sortCol === column) {
+      setSortAsc((current) => !current);
+    } else {
+      setSortCol(column);
+      setSortAsc(true);
+    }
+  };
+
+  /* =========================================================
+     CSV
+  ========================================================= */
+
+  const escapeCSV = (value: unknown) => {
+    const text = String(value ?? '');
+
+    if (
+      text.includes(',') ||
+      text.includes('"') ||
+      text.includes('\n')
+    ) {
+      return `"${text.replace(/"/g, '""')}"`;
+    }
+
+    return text;
   };
 
   const exportCSV = () => {
-    const header = ['Case ID', 'Type', 'Severity', 'Status', 'Date', 'Loss (₹)'];
-    const rows = cases.map((c: any) => [c.id, c.type, c.severity, c.status, c.date, c.loss]);
-    const csv = [header, ...rows].map(r => r.join(',')).join('\n');
-    const blob = new Blob([csv], { type: 'text/csv' });
-    const url  = URL.createObjectURL(blob);
-    const a = document.createElement('a'); 
-    a.href = url; 
-    a.download = 'cybersense_cases.csv'; 
-    a.click();
-    showToast('Export downloaded successfully', 'success');
+    if (filtered.length === 0) {
+      showToast(
+        'No case records available to export',
+        'error'
+      );
+      return;
+    }
+
+    const header = [
+      'Case ID',
+      'Incident Type',
+      'Status',
+      'Date Filed',
+      'Description',
+    ];
+
+    const rows = filtered.map((item) => [
+      getCaseId(item._id),
+      item.incidentType,
+      item.status,
+      formatDate(item.createdAt),
+      item.description,
+    ]);
+
+    const csv = [header, ...rows]
+      .map((row) =>
+        row.map(escapeCSV).join(',')
+      )
+      .join('\n');
+
+    const blob = new Blob([csv], {
+      type: 'text/csv;charset=utf-8;',
+    });
+
+    const url = URL.createObjectURL(blob);
+
+    const link = document.createElement('a');
+
+    link.href = url;
+    link.download = 'cybersense_cases.csv';
+
+    document.body.appendChild(link);
+
+    link.click();
+
+    document.body.removeChild(link);
+
+    URL.revokeObjectURL(url);
+
+    showToast(
+      `${filtered.length} case records exported successfully`,
+      'success'
+    );
   };
 
-  const SortIcon = ({ col }: { col: string }) => (
-    <ArrowUpDown className={cn("inline w-3 h-3 ml-1", sortCol === col ? "opacity-100 text-blue-400" : "opacity-40")} />
-  );
+  /* =========================================================
+     CLEAR FILTERS
+  ========================================================= */
+
+  const clearFilters = () => {
+    setSearch('');
+    setFilterType('');
+    setFilterStatus('');
+  };
+
+  /* =========================================================
+     VIEW CASE
+  ========================================================= */
+
+  const handleViewCase = (
+    complaint: Complaint
+  ) => {
+    setSelectedCase(complaint);
+  };
+
+  const hasFilters =
+    Boolean(search.trim()) ||
+    Boolean(filterType) ||
+    Boolean(filterStatus);
+
+  /* =========================================================
+     RENDER
+  ========================================================= */
 
   return (
-    <PageContainer>
-      <div className="space-y-6">
-        <div className="flex flex-col md:flex-row justify-between md:items-end gap-4 mb-2">
-        <div>
-          <h2 className="text-2xl font-bold tracking-tight text-white mb-1">Case Files Database</h2>
-          <p className="text-gray-400">Search, filter, and manage all reported incidents.</p>
-        </div>
-        <Button variant="outline" onClick={exportCSV} className="shrink-0 w-full md:w-auto text-blue-400 border-blue-500/30 hover:bg-blue-500/10">
-          <Download className="w-4 h-4 mr-2" /> Export CSV
-        </Button>
-      </div>
+    <PageContainer className="p-4 md:p-6">
 
-      <Card className="border-white/10 bg-black/40 backdrop-blur-md">
-        <CardContent className="p-4 md:p-6 space-y-6">
-          
-          <div className="flex flex-col md:flex-row gap-4">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
-              <Input 
-                type="text" 
-                placeholder="Search by Case ID or keyword..." 
-                value={search} 
-                onChange={e => setSearch(e.target.value)}
-                className="pl-9 bg-black/50 border-white/10"
-              />
+      <div className="max-w-[1450px] mx-auto space-y-5">
+
+        {/* =====================================================
+            HEADER
+        ====================================================== */}
+
+        <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-4">
+
+          <div>
+
+            <div className="flex items-center gap-3 mb-1.5">
+
+              <h2 className="text-xl md:text-2xl font-bold tracking-tight text-white">
+                Case Files Database
+              </h2>
+
+              <span className="px-2 py-0.5 rounded-md bg-blue-500/10 border border-blue-500/20 text-blue-400 text-[10px] font-bold uppercase tracking-wider">
+                {cases.length} Records
+              </span>
+
             </div>
-            <select 
-              value={filterType} 
-              onChange={e => setFilterType(e.target.value)}
-              className="h-10 rounded-md border border-white/10 bg-black/50 px-3 py-2 text-sm text-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors md:w-48 appearance-none"
-            >
-              <option value="" className="bg-gray-900">All Crime Types</option>
-              {['Phishing','Account Hack','Financial Fraud','Malware','Harassment','Identity Theft'].map(t => (
-                <option key={t} value={t} className="bg-gray-900">{t}</option>
-              ))}
-            </select>
-            <select 
-              value={filterStatus} 
-              onChange={e => setFilterStatus(e.target.value)}
-              className="h-10 rounded-md border border-white/10 bg-black/50 px-3 py-2 text-sm text-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors md:w-48 appearance-none"
-            >
-              <option value="" className="bg-gray-900">All Statuses</option>
-              {['Under Review','Investigating','Resolved'].map(s => (
-                <option key={s} value={s} className="bg-gray-900">{s}</option>
-              ))}
-            </select>
+
+            <p className="text-sm text-slate-400">
+              Search, filter, and track your reported security incidents.
+            </p>
+
           </div>
 
-          <div className="overflow-x-auto rounded-lg border border-white/10">
-            <table className="w-full text-left text-sm whitespace-nowrap">
-              <thead className="bg-white/5 text-gray-400">
-                <tr>
-                  {[
-                    ['id','Case ID'],
-                    ['type','Type'],
-                    ['severity','Severity'],
-                    ['status','Status'],
-                    ['date','Date Filed'],
-                    ['loss','Loss']
-                  ].map(([col, label]) => (
-                    <th 
-                      key={col} 
-                      onClick={() => handleSort(col)} 
-                      className="px-4 py-3 font-medium cursor-pointer hover:text-gray-200 transition-colors select-none"
-                    >
-                      {label} <SortIcon col={col} />
-                    </th>
-                  ))}
-                  <th className="px-4 py-3 font-medium text-center">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/10 text-gray-300">
-                {filtered.length === 0 && (
-                  <tr>
-                    <td colSpan={7} className="text-center py-12 text-gray-500">
-                      <div className="flex flex-col items-center justify-center gap-2">
-                        <FolderOpen className="w-8 h-8 opacity-50" />
-                        No cases found matching your criteria.
-                      </div>
-                    </td>
-                  </tr>
-                )}
-                {filtered.map((c: any) => (
-                  <tr key={c.id} className="hover:bg-white/5 transition-colors group">
-                    <td className="px-4 py-3 font-mono text-blue-400 font-medium">{c.id}</td>
-                    <td className="px-4 py-3 font-medium text-white">{c.type}</td>
-                    <td className="px-4 py-3">
-                      <span className={cn("px-2.5 py-1 rounded-full text-xs font-bold tracking-wider border", SEV_COLOR[c.severity] || 'text-gray-400 bg-gray-500/10 border-gray-500/30')}>
-                        {c.severity}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="flex items-center gap-2">
-                        <span className={cn(
-                          "w-1.5 h-1.5 rounded-full",
-                          c.status === 'Resolved' ? "bg-green-500" :
-                          c.status === 'Investigating' ? "bg-blue-500" : "bg-orange-500 animate-pulse"
-                        )} />
-                        {c.status}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-gray-400">{c.date}</td>
-                    <td className="px-4 py-3">₹{Number(c.loss).toLocaleString('en-IN')}</td>
-                    <td className="px-4 py-3 text-center">
-                      <Button variant="ghost" size="icon" className="h-8 w-8 text-gray-400 hover:text-white opacity-0 group-hover:opacity-100 transition-opacity">
-                        <Eye className="w-4 h-4" />
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="flex flex-col sm:flex-row gap-2">
+
+            <Button
+              type="button"
+              variant="outline"
+              onClick={loadCases}
+              disabled={loading}
+              className="h-10 w-full sm:w-auto px-4 text-slate-300 border-white/10 bg-slate-900/50 hover:bg-white/5 rounded-lg text-sm font-semibold"
+            >
+              {loading ? 'Loading...' : 'Refresh'}
+            </Button>
+
+            <Button
+              type="button"
+              variant="outline"
+              onClick={exportCSV}
+              disabled={filtered.length === 0}
+              className="h-10 w-full sm:w-auto px-4 text-blue-400 border-blue-500/25 bg-blue-500/5 hover:bg-blue-500/10 hover:text-blue-300 rounded-lg text-sm font-semibold disabled:opacity-40"
+            >
+              <span className="mr-2 text-base leading-none">
+                ↓
+              </span>
+
+              Export CSV
+            </Button>
+
           </div>
-          
+
+        </div>
+
+        {/* =====================================================
+            MAIN CARD
+        ====================================================== */}
+
+        <Card className="border-white/10 bg-slate-950/70 backdrop-blur-xl shadow-xl rounded-xl overflow-hidden">
+
+          <CardContent className="p-4 md:p-5">
+
+            {/* =================================================
+                SEARCH + FILTERS
+            ================================================== */}
+
+            <div className="flex flex-col xl:flex-row gap-3">
+
+              <div className="relative flex-1">
+
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 text-sm">
+                  ⌕
+                </span>
+
+                <Input
+                  type="text"
+                  placeholder="Search by Case ID, type, description, or status..."
+                  value={search}
+                  onChange={(event) =>
+                    setSearch(event.target.value)
+                  }
+                  className="h-10 pl-9 bg-slate-900/70 border-white/10 text-sm text-white placeholder:text-slate-500 rounded-lg focus-visible:ring-blue-500/50"
+                />
+
+              </div>
+
+              {/* Incident Type */}
+
+              <select
+                value={filterType}
+                onChange={(event) =>
+                  setFilterType(event.target.value)
+                }
+                className="h-10 rounded-lg border border-white/10 bg-slate-900/70 px-3 text-sm text-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500/40 transition-colors xl:w-48"
+              >
+
+                <option
+                  value=""
+                  className="bg-slate-900"
+                >
+                  All Incident Types
+                </option>
+
+                {INCIDENT_TYPES.map((type) => (
+                  <option
+                    key={type}
+                    value={type}
+                    className="bg-slate-900"
+                  >
+                    {type}
+                  </option>
+                ))}
+
+              </select>
+
+              {/* Status */}
+
+              <select
+                value={filterStatus}
+                onChange={(event) =>
+                  setFilterStatus(event.target.value)
+                }
+                className="h-10 rounded-lg border border-white/10 bg-slate-900/70 px-3 text-sm text-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500/40 transition-colors xl:w-48"
+              >
+
+                <option
+                  value=""
+                  className="bg-slate-900"
+                >
+                  All Statuses
+                </option>
+
+                {STATUS_TYPES.map((status) => (
+                  <option
+                    key={status}
+                    value={status}
+                    className="bg-slate-900"
+                  >
+                    {status}
+                  </option>
+                ))}
+
+              </select>
+
+              {/* Clear */}
+
+              {hasFilters && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={clearFilters}
+                  className="h-10 px-4 rounded-lg border-white/10 bg-slate-900/50 text-slate-400 hover:text-white hover:bg-white/5 text-sm"
+                >
+                  Clear
+                </Button>
+              )}
+
+            </div>
+
+            {/* =================================================
+                RESULTS SUMMARY
+            ================================================== */}
+
+            <div className="flex items-center justify-between mt-4 mb-3 px-1">
+
+              <p className="text-xs text-slate-500">
+
+                Showing{' '}
+
+                <span className="text-slate-300 font-semibold">
+                  {filtered.length}
+                </span>{' '}
+
+                of{' '}
+
+                <span className="text-slate-300 font-semibold">
+                  {cases.length}
+                </span>{' '}
+
+                cases
+
+              </p>
+
+              {hasFilters && (
+                <span className="text-xs text-blue-400">
+                  Filters active
+                </span>
+              )}
+
+            </div>
+
+            {/* =================================================
+                LOADING
+            ================================================== */}
+
+            {loading ? (
+
+              <div className="py-16 text-center">
+
+                <div className="w-8 h-8 mx-auto border-2 border-blue-500/20 border-t-blue-500 rounded-full animate-spin" />
+
+                <p className="text-sm text-slate-400 mt-4">
+                  Loading your cases...
+                </p>
+
+              </div>
+
+            ) : (
+
+              /* =================================================
+                 TABLE
+              ================================================== */
+
+              <div className="overflow-x-auto rounded-lg border border-white/10">
+
+                <table className="w-full min-w-[750px] text-left text-sm">
+
+                  <thead className="bg-white/[0.035] border-b border-white/10">
+
+                    <tr>
+
+                      <SortableHeader
+                        label="Case ID"
+                        col="id"
+                        sortCol={sortCol}
+                        sortAsc={sortAsc}
+                        onSort={handleSort}
+                      />
+
+                      <SortableHeader
+                        label="Type"
+                        col="type"
+                        sortCol={sortCol}
+                        sortAsc={sortAsc}
+                        onSort={handleSort}
+                      />
+
+                      <SortableHeader
+                        label="Status"
+                        col="status"
+                        sortCol={sortCol}
+                        sortAsc={sortAsc}
+                        onSort={handleSort}
+                      />
+
+                      <SortableHeader
+                        label="Date Filed"
+                        col="date"
+                        sortCol={sortCol}
+                        sortAsc={sortAsc}
+                        onSort={handleSort}
+                      />
+
+                      <th className="px-4 py-3 text-center text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                        Action
+                      </th>
+
+                    </tr>
+
+                  </thead>
+
+                  <tbody className="divide-y divide-white/[0.07]">
+
+                    {filtered.length === 0 ? (
+
+                      <tr>
+
+                        <td
+                          colSpan={5}
+                          className="py-14 text-center"
+                        >
+
+                          <div className="flex flex-col items-center">
+
+                            <div className="w-10 h-10 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center mb-3">
+
+                              <span className="text-lg text-slate-500">
+                                —
+                              </span>
+
+                            </div>
+
+                            <p className="text-sm font-semibold text-slate-300">
+
+                              {cases.length === 0
+                                ? 'No cases submitted yet'
+                                : 'No cases found'}
+
+                            </p>
+
+                            <p className="text-xs text-slate-500 mt-1">
+
+                              {cases.length === 0
+                                ? 'Your submitted security complaints will appear here.'
+                                : 'Try changing your search or filters.'}
+
+                            </p>
+
+                            {hasFilters && (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                onClick={clearFilters}
+                                className="mt-3 text-xs text-blue-400 hover:text-blue-300"
+                              >
+                                Clear filters
+                              </Button>
+                            )}
+
+                          </div>
+
+                        </td>
+
+                      </tr>
+
+                    ) : (
+
+                      filtered.map((item) => (
+
+                        <tr
+                          key={item._id}
+                          className="group hover:bg-white/[0.025] transition-colors"
+                        >
+
+                          {/* Case ID */}
+
+                          <td className="px-4 py-3.5">
+
+                            <span className="font-mono text-xs md:text-sm font-semibold text-blue-400">
+                              {getCaseId(item._id)}
+                            </span>
+
+                          </td>
+
+                          {/* Type */}
+
+                          <td className="px-4 py-3.5">
+
+                            <span className="font-medium text-slate-200">
+                              {item.incidentType}
+                            </span>
+
+                          </td>
+
+                          {/* Status */}
+
+                          <td className="px-4 py-3.5">
+
+                            <span
+                              className={cn(
+                                'inline-flex items-center px-2.5 py-1 rounded-md text-[10px] font-bold tracking-wider border',
+                                STATUS_COLOR[item.status] ||
+                                  'text-slate-400 bg-slate-500/10 border-slate-500/20'
+                              )}
+                            >
+                              {item.status || 'Pending'}
+                            </span>
+
+                          </td>
+
+                          {/* Date */}
+
+                          <td className="px-4 py-3.5 text-slate-400 text-sm">
+                            {formatDate(item.createdAt)}
+                          </td>
+
+                          {/* Action */}
+
+                          <td className="px-4 py-3.5 text-center">
+
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              onClick={() =>
+                                handleViewCase(item)
+                              }
+                              className="h-8 px-3 rounded-md text-xs font-medium text-slate-400 hover:text-blue-400 hover:bg-blue-500/10"
+                            >
+
+                              <span className="mr-1.5">
+                                →
+                              </span>
+
+                              View
+
+                            </Button>
+
+                          </td>
+
+                        </tr>
+
+                      ))
+
+                    )}
+
+                  </tbody>
+
+                </table>
+
+              </div>
+
+            )}
+
+            {/* =================================================
+                FOOTER
+            ================================================== */}
+
+            {!loading &&
+              filtered.length > 0 && (
+
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mt-4 px-1">
+
+                  <p className="text-[11px] text-slate-500">
+                    Click a column heading to sort the records.
+                  </p>
+
+                  <p className="text-[11px] text-slate-500">
+                    CyberSense Case Management
+                  </p>
+
+                </div>
+
+              )}
+
           </CardContent>
+
         </Card>
+
       </div>
+
+      {/* =====================================================
+          CASE DETAILS MODAL
+      ====================================================== */}
+
+      {selectedCase && (
+
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70"
+          onClick={() => setSelectedCase(null)}
+        >
+
+          <div
+            className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border border-white/10 bg-slate-950 shadow-2xl"
+            onClick={(event) =>
+              event.stopPropagation()
+            }
+          >
+
+            {/* Header */}
+
+            <div className="flex items-center justify-between gap-4 p-5 border-b border-white/10">
+
+              <div>
+
+                <p className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">
+                  Case Details
+                </p>
+
+                <h3 className="text-lg font-bold text-white mt-1">
+                  {getCaseId(selectedCase._id)}
+                </h3>
+
+              </div>
+
+              <button
+                type="button"
+                onClick={() =>
+                  setSelectedCase(null)
+                }
+                className="w-8 h-8 rounded-lg text-slate-500 hover:text-white hover:bg-white/5 transition-colors"
+                aria-label="Close case details"
+              >
+                ×
+              </button>
+
+            </div>
+
+            {/* Content */}
+
+            <div className="p-5 space-y-5">
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+
+                <div>
+
+                  <p className="text-[10px] uppercase tracking-wider text-slate-500">
+                    Incident Type
+                  </p>
+
+                  <p className="mt-1.5 text-sm font-medium text-slate-200">
+                    {selectedCase.incidentType}
+                  </p>
+
+                </div>
+
+                <div>
+
+                  <p className="text-[10px] uppercase tracking-wider text-slate-500">
+                    Status
+                  </p>
+
+                  <span
+                    className={cn(
+                      'inline-flex mt-1.5 px-2.5 py-1 rounded-md text-[10px] font-bold tracking-wider border',
+                      STATUS_COLOR[
+                        selectedCase.status
+                      ] ||
+                        'text-slate-400 bg-slate-500/10 border-slate-500/20'
+                    )}
+                  >
+                    {selectedCase.status}
+                  </span>
+
+                </div>
+
+                <div>
+
+                  <p className="text-[10px] uppercase tracking-wider text-slate-500">
+                    Date Filed
+                  </p>
+
+                  <p className="mt-1.5 text-sm text-slate-300">
+                    {formatDate(
+                      selectedCase.createdAt
+                    )}
+                  </p>
+
+                </div>
+
+              </div>
+
+              {/* Description */}
+
+              <div>
+
+                <p className="text-[10px] uppercase tracking-wider text-slate-500">
+                  Complaint Description
+                </p>
+
+                <div className="mt-2 p-4 rounded-lg border border-white/10 bg-slate-900/60">
+
+                  <p className="text-sm text-slate-300 leading-6 whitespace-pre-wrap break-words">
+                    {selectedCase.description}
+                  </p>
+
+                </div>
+
+              </div>
+
+              {/* Status information */}
+
+              <div className="p-4 rounded-lg border border-blue-500/10 bg-blue-500/5">
+
+                <p className="text-xs font-semibold text-blue-400">
+                  Status Information
+                </p>
+
+                <p className="text-xs text-slate-500 mt-1.5 leading-5">
+                  Case status is managed by CyberSense administrators.
+                  You can view the current status here, but you cannot
+                  change it.
+                </p>
+
+              </div>
+
+            </div>
+
+            {/* Footer */}
+
+            <div className="flex justify-end p-5 border-t border-white/10">
+
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() =>
+                  setSelectedCase(null)
+                }
+                className="h-9 px-4 text-sm border-white/10 bg-slate-900/50 text-slate-300 hover:bg-white/5"
+              >
+                Close
+              </Button>
+
+            </div>
+
+          </div>
+
+        </div>
+
+      )}
+
     </PageContainer>
+  );
+}
+
+/* =============================================================
+   SORTABLE TABLE HEADER
+============================================================= */
+
+function SortableHeader({
+  label,
+  col,
+  sortCol,
+  sortAsc,
+  onSort,
+}: {
+  label: string;
+  col: string;
+  sortCol: string;
+  sortAsc: boolean;
+  onSort: (column: string) => void;
+}) {
+  const active = sortCol === col;
+
+  return (
+    <th
+      onClick={() => onSort(col)}
+      className="px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider cursor-pointer select-none hover:text-slate-200 transition-colors"
+    >
+
+      <div className="flex items-center gap-1.5">
+
+        <span>
+          {label}
+        </span>
+
+        <span
+          className={cn(
+            'text-[10px] transition-colors',
+            active
+              ? 'text-blue-400'
+              : 'text-slate-600'
+          )}
+        >
+          {active
+            ? sortAsc
+              ? '↑'
+              : '↓'
+            : '↕'}
+        </span>
+
+      </div>
+
+    </th>
   );
 }

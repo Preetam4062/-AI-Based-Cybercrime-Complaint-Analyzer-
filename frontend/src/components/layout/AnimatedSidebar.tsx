@@ -1,7 +1,7 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Shield, Home, Search, Activity, FileText, Settings, BookOpen, ScanSearch, Bot, Target, Wrench } from 'lucide-react';
+import { Shield, Home, Search, Activity, FileText, Settings, BookOpen, ScanSearch, Bot, Target, MessageSquare } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const navItems = [
@@ -10,6 +10,7 @@ const navItems = [
   { icon: ScanSearch, label: 'Scanner', path: '/scanner' },
   { icon: Target, label: 'Threat Intel', path: '/threat-intel' },
   { icon: Bot, label: 'AI Assistant', path: '/assistant' },
+  { icon: MessageSquare, label: 'Complaint Centre', path: '/complaint-centre' },
   { icon: Activity, label: 'Tracker', path: '/tracker' },
   { icon: FileText, label: 'Cases', path: '/cases' },
   { icon: BookOpen, label: 'Awareness', path: '/awareness' },

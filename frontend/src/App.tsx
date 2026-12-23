@@ -1,5 +1,15 @@
+import AdminSettingsPage from './pages/AdminSettingsPage';
+import AdminSecurityPage from './pages/AdminSecurityPage';
+import AdminCasesPage from './pages/AdminCasesPage';
+import AdminReportsPage from './pages/AdminReportsPage';
 import React, { useContext, useEffect } from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import {
+  BrowserRouter,
+  Routes,
+  Route,
+  Navigate,
+} from 'react-router-dom';
+
 import { AuthContext, AuthProvider } from './context/AuthContext';
 import { AppContext, AppProvider } from './context/AppContext';
 import { ToastProvider } from './context/ToastContext';
@@ -7,10 +17,12 @@ import { ToastProvider } from './context/ToastContext';
 import { DashboardLayout } from './layouts/DashboardLayout';
 import { AuthLayout } from './layouts/AuthLayout';
 import { AdminRoute } from './layouts/AdminRoute';
+import AdminLayout from './layouts/AdminLayout';
 
 import LoginPage from './pages/LoginPage';
 import ForgotPassword from './pages/ForgotPassword';
 import ResetPassword from './pages/ResetPassword';
+
 import Dashboard from './pages/Dashboard';
 import AnalyzePage from './pages/AnalyzePage';
 import TrackerPage from './pages/TrackerPage';
@@ -19,15 +31,16 @@ import InsightsPage from './pages/InsightsPage';
 import AwarenessPage from './pages/AwarenessPage';
 import ProfilePage from './pages/ProfilePage';
 import SettingsPage from './pages/SettingsPage';
+
 import AdminDashboard from './pages/AdminDashboard';
+
 import ScannerPage from './pages/ScannerPage';
 import AnalysisResultPage from './pages/AnalysisResultPage';
 import AssistantPage from './pages/AssistantPage';
+import ComplaintCentrePage from './pages/ComplaintCentrePage';
 import ThreatIntelPage from './pages/ThreatIntelPage';
-import ToolkitPage from './pages/ToolkitPage';
-import CompliancePage from './pages/CompliancePage';
-import ReportsHistoryPage from './pages/ReportsHistoryPage';
 import CompareReportsPage from './pages/CompareReportsPage';
+
 import NotFoundPage from './pages/NotFoundPage';
 
 function AppInner() {
@@ -36,6 +49,7 @@ function AppInner() {
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
+
     if (theme === 'dark') {
       document.documentElement.classList.add('dark');
     } else {
@@ -45,9 +59,12 @@ function AppInner() {
 
   if (loading) {
     return (
-      <div className="fixed inset-0 bg-[#050508] flex flex-col items-center justify-center z-[9999]">
-        <div className="w-12 h-12 border-4 border-blue-500/20 border-t-blue-500 rounded-full animate-spin" />
-        <p className="font-mono text-blue-400 mt-4 text-sm animate-pulse">Initializing CyberSense Core...</p>
+      <div className="fixed inset-0 z-[9999] flex flex-col items-center justify-center bg-[#050508]">
+        <div className="h-12 w-12 animate-spin rounded-full border-4 border-blue-500/20 border-t-blue-500" />
+
+        <p className="mt-4 animate-pulse font-mono text-sm text-blue-400">
+          Initializing CyberSense Core...
+        </p>
       </div>
     );
   }
@@ -55,46 +72,208 @@ function AppInner() {
   return (
     <BrowserRouter>
       <Routes>
-        {/* Auth Routes */}
+
+        {/* =====================================================
+            AUTH ROUTES
+        ====================================================== */}
+
         <Route element={<AuthLayout />}>
-          <Route path="/login" element={!user ? <LoginPage /> : <Navigate to="/" replace />} />
-          <Route path="/forgot-password" element={<ForgotPassword />} />
-          <Route path="/reset-password/:token" element={<ResetPassword />} />
+
+          <Route
+            path="/login"
+            element={
+              !user ? (
+                <LoginPage />
+              ) : (
+                <Navigate
+                  to={user.role === 'admin' ? '/admin' : '/'}
+                  replace
+                />
+              )
+            }
+          />
+
+          <Route
+            path="/forgot-password"
+            element={<ForgotPassword />}
+          />
+
+          <Route
+            path="/reset-password/:token"
+            element={<ResetPassword />}
+          />
+
         </Route>
 
-        {/* Protected Dashboard Routes */}
-        <Route element={user ? <DashboardLayout /> : <Navigate to="/login" replace />}>
-          <Route path="/" element={<Dashboard />} />
-          <Route path="/analyze" element={<AnalyzePage />} />
-          <Route path="/scanner" element={<ScannerPage />} />
-          <Route path="/analysis/:id" element={<AnalysisResultPage />} />
-          <Route path="/assistant" element={<AssistantPage />} />
-          <Route path="/threat-intel" element={<ThreatIntelPage />} />
-          {/* <Route path="/toolkit" element={<ToolkitPage />} /> */}
-          {/* <Route path="/compliance" element={<CompliancePage />} /> */}
-          {/* <Route path="/reports" element={<ReportsHistoryPage />} /> */}
-          <Route path="/compare/:id1/:id2" element={<CompareReportsPage />} />
-          <Route path="/tracker" element={<TrackerPage />} />
-          <Route path="/cases" element={<CasesPage />} />
-          <Route path="/insights" element={<InsightsPage />} />
-          <Route path="/awareness" element={<AwarenessPage />} />
-          <Route path="/profile" element={<ProfilePage />} />
-          <Route path="/settings" element={<SettingsPage />} />
-          
-          {/* Admin Only Routes */}
-          {/* <Route element={<AdminRoute />}>
-            <Route path="/admin" element={<AdminDashboard />} />
-          </Route> */}
+
+        {/* =====================================================
+            NORMAL USER ROUTES
+
+            These routes use DashboardLayout.
+            Therefore they display the normal user sidebar.
+        ====================================================== */}
+
+        <Route
+          element={
+            user ? (
+              <DashboardLayout />
+            ) : (
+              <Navigate to="/login" replace />
+            )
+          }
+        >
+
+          {/* USER DASHBOARD */}
+          <Route
+            path="/"
+            element={<Dashboard />}
+          />
+
+          {/* ANALYZE */}
+          <Route
+            path="/analyze"
+            element={<AnalyzePage />}
+          />
+
+          {/* SECURITY ARTIFACT SCANNER */}
+          <Route
+            path="/scanner"
+            element={<ScannerPage />}
+          />
+
+          {/* ANALYSIS RESULT */}
+          <Route
+            path="/analysis/:id"
+            element={<AnalysisResultPage />}
+          />
+
+          {/* AI ASSISTANT */}
+          <Route
+            path="/assistant"
+            element={<AssistantPage />}
+          />
+
+          {/* AI COMPLAINT CENTRE */}
+          <Route
+            path="/complaint-centre"
+            element={<ComplaintCentrePage />}
+          />
+
+          {/* THREAT INTELLIGENCE */}
+          <Route
+            path="/threat-intel"
+            element={<ThreatIntelPage />}
+          />
+
+          {/* COMPARE REPORTS */}
+          <Route
+            path="/compare/:id1/:id2"
+            element={<CompareReportsPage />}
+          />
+
+          {/* TRACKER */}
+          <Route
+            path="/tracker"
+            element={<TrackerPage />}
+          />
+
+          {/* CASES */}
+          <Route
+            path="/cases"
+            element={<CasesPage />}
+          />
+
+          {/* INSIGHTS */}
+          <Route
+            path="/insights"
+            element={<InsightsPage />}
+          />
+
+          {/* AWARENESS */}
+          <Route
+            path="/awareness"
+            element={<AwarenessPage />}
+          />
+
+          {/* PROFILE */}
+          <Route
+            path="/profile"
+            element={<ProfilePage />}
+          />
+
+          {/* SETTINGS */}
+          <Route
+            path="/settings"
+            element={<SettingsPage />}
+          />
+
         </Route>
 
-        {/* Catch all */}
-        <Route path="*" element={<NotFoundPage />} />
+
+        {/* =====================================================
+            ADMIN ROUTES
+
+            IMPORTANT:
+            These routes are completely outside DashboardLayout.
+
+            Therefore the normal user sidebar will NOT appear
+            inside the admin section.
+        ====================================================== */}
+
+        <Route element={<AdminRoute />}>
+  <Route
+    path="/admin"
+    element={
+      <AdminLayout>
+        <AdminDashboard />
+      </AdminLayout>
+    }
+  />
+
+  <Route
+    path="/admin/cases"
+    element={
+      <AdminLayout>
+        <AdminCasesPage />
+      </AdminLayout>
+    }
+  />
+</Route>
+
+<Route
+  path="/admin/security"
+  element={
+    <AdminLayout>
+      <AdminSecurityPage />
+    </AdminLayout>
+  }
+/>
+<Route
+  path="/admin/settings"
+  element={
+    <AdminLayout>
+      <AdminSettingsPage />
+    </AdminLayout>
+  }
+/>
+
+
+        {/* =====================================================
+            CATCH-ALL
+        ====================================================== */}
+
+        <Route
+          path="*"
+          element={<NotFoundPage />}
+        />
+
       </Routes>
     </BrowserRouter>
   );
 }
 
-export default function App() {
+
+function App() {
   return (
     <ToastProvider>
       <AuthProvider>
@@ -105,3 +284,5 @@ export default function App() {
     </ToastProvider>
   );
 }
+
+export { App };

@@ -1,0 +1,47 @@
+{
+  "experiment": "synthetic_workflow_pilot_v0.2",
+  "synthetic_data_only": true,
+  "training_target": "true_positive on non-feedback alerts",
+  "evaluation_target": "analyst_label on held-out feedback alerts",
+  "training_rows": 980,
+  "held_out_feedback_rows": 220,
+  "feedback_is_independent_ground_truth": false,
+  "cvss_context_available": false,
+  "risk_fusion_score_is_provisional": true,
+  "duplicate_ioc_groups": 4,
+  "duplicate_ioc_groups_with_conflicting_relevance": 4,
+  "cti_duplicate_handling": "Keep first IOC occurrence, matching source generator lookup behavior",
+  "weights_before_renormalization": {
+    "ml_detection": 0.4,
+    "cti_relevance": 0.2,
+    "asset_criticality": 0.15
+  },
+  "available_weight_sum": 0.7500000000000001,
+  "top_fraction": 0.25,
+  "ml_only": {
+    "average_precision": 0.7176410631810883,
+    "roc_auc": 0.649796195652174,
+    "top_k": 55,
+    "top_k_fraction": 0.25,
+    "precision_at_k": 0.7454545454545455,
+    "recall_at_k": 0.3203125,
+    "positive_feedback_in_top_k": 41,
+    "total_positive_feedback": 128
+  },
+  "risk_fusion": {
+    "average_precision": 0.7630289676528745,
+    "roc_auc": 0.6980298913043478,
+    "top_k": 55,
+    "top_k_fraction": 0.25,
+    "precision_at_k": 0.8545454545454545,
+    "recall_at_k": 0.3671875,
+    "positive_feedback_in_top_k": 47,
+    "total_positive_feedback": 128
+  },
+  "differences_fusion_minus_ml": {
+    "average_precision": 0.0453879044717862,
+    "roc_auc": 0.048233695652173836,
+    "precision_at_k": 0.10909090909090902,
+    "recall_at_k": 0.046875
+  }
+}

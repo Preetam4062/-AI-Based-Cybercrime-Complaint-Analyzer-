@@ -1,0 +1,1 @@
+﻿case_id,case_timestamp,ml_attack_probability,observed_attack_label,cve_id,cvss_base_score,epss_probability,cisa_kev_listed,asset_criticality,reference_priority,reference_priority_source,reference_priority_rationale,source_dataset,source_record_id,case_group

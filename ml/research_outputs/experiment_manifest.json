@@ -1,0 +1,249 @@
+{
+  "project": "CyberSense",
+  "generated_at_utc": "2026-10-13T12:18:24+00:00",
+  "working_directory": "C:\\Users\\abhis\\.gemini\\antigravity\\scratch\\cybersense\\ml",
+  "python_version": "3.12.10 (tags/v3.12.10:0cc8128, Apr  8 2025, 12:21:36) [MSC v.1943 64 bit (AMD64)]",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "packages": {
+    "numpy": "2.5.3",
+    "pandas": "3.0.6",
+    "scikit-learn": "1.9.1",
+    "joblib": "1.6.0"
+  },
+  "primary_inputs": [
+    "scenario_pilot_data\\synthetic_pilot_metrics.json",
+    "scenario_pilot_data\\synthetic_pilot_ablation_metrics.json",
+    "scenario_pilot_data\\single_review_pilot_summary.json"
+  ],
+  "files": [
+    {
+      "path": "train_model.py",
+      "status": "present",
+      "size_bytes": 4273,
+      "sha256": "f63be5e5c75dc638fd31256d37d7dbf11cc9e859e3975a4100d49aeeaea35743"
+    },
+    {
+      "path": "train_model_all.py",
+      "status": "present",
+      "size_bytes": 4731,
+      "sha256": "bf2d830a548d563326d9f89020f0b0a71f6b5b0ee5386bbc787886cd8cdda0fd"
+    },
+    {
+      "path": "validate_model.py",
+      "status": "present",
+      "size_bytes": 2167,
+      "sha256": "c1cc7daaf5557db0da41523876cdb4ab5b09480dda6dddf66849482e6cc43429"
+    },
+    {
+      "path": "validate_unseen_subset.py",
+      "status": "present",
+      "size_bytes": 9461,
+      "sha256": "78ed39c74c4444c65f12502eeac27e53308c69083841b6c6279e9e91e725aa69"
+    },
+    {
+      "path": "risk_fusion_model.py",
+      "status": "present",
+      "size_bytes": 9464,
+      "sha256": "58eca9d8658071d86c69d3c73fe15d18802be1e855fd417ede57aa17293fdd67"
+    },
+    {
+      "path": "test_risk_fusion_model.py",
+      "status": "present",
+      "size_bytes": 3536,
+      "sha256": "ae64bc19661ca593a2cf12c6a659dee9def970e5feae45addd75c013ac6c7ec0"
+    },
+    {
+      "path": "collect_vulnerability_context.py",
+      "status": "present",
+      "size_bytes": 13277,
+      "sha256": "3370e88745a54ec4cb257a2b7c031942b2725038cf9257b169f0ed59eb7fd8c4"
+    },
+    {
+      "path": "audit_scenario_pilot.py",
+      "status": "present",
+      "size_bytes": 8036,
+      "sha256": "ccb9c87d466c5b3cc1e94ae82061eb5b1e179553e8b4b7db6282d162ffc01cab"
+    },
+    {
+      "path": "run_synthetic_pilot.py",
+      "status": "present",
+      "size_bytes": 17777,
+      "sha256": "6f58e61a3d40890ce46ebfb18ebd081cc0676b64e1fe640f18ef9ec19959b8d8"
+    },
+    {
+      "path": "evaluate_fusion_ablation.py",
+      "status": "present",
+      "size_bytes": 10568,
+      "sha256": "f563c4d95f54b0ac3c63624c58c52a11882783323cc9ac2ab4bf4f21ea738216"
+    },
+    {
+      "path": "prepare_reference_priority_review.py",
+      "status": "present",
+      "size_bytes": 13161,
+      "sha256": "bcb4028cd1f258554470791543a9a451ff33b75bdf5f61cf0a75d8395a936811"
+    },
+    {
+      "path": "analyze_review_agreement.py",
+      "status": "present",
+      "size_bytes": 7901,
+      "sha256": "bbf972be56cbd3f6059ace8b85b39af4d6eec2f3fa7cf2a03f85486b027105bf"
+    },
+    {
+      "path": "evaluate_single_review_pilot.py",
+      "status": "present",
+      "size_bytes": 12198,
+      "sha256": "24ff3605680ec53532bfba26cf7ea28aee39c17a8912254918019cb8e8f47dd4"
+    },
+    {
+      "path": "scenario_pilot_data\\single_review_pilot_summary.json",
+      "status": "present",
+      "size_bytes": 1879,
+      "sha256": "a40fbd161d61ff22e79c5c7df4259a7d7d04a3cd79eee1c978606c0e68c77b77"
+    },
+    {
+      "path": "scenario_pilot_data\\single_review_pilot_results.csv",
+      "status": "present",
+      "size_bytes": 2996,
+      "sha256": "18af1f9f08235d3b81a39726f9df9aff93eea84ef752a5c5f939cd4f55ed3431"
+    },
+    {
+      "path": "scenario_pilot_data\\single_review_spearman_comparison.png",
+      "status": "present",
+      "size_bytes": 53502,
+      "sha256": "f72e494f063107151957ba5af17601cdd9e603fe9193056d16c1f0053ac5d160"
+    },
+    {
+      "path": "scenario_pilot_data\\single_review_ndcg_comparison.png",
+      "status": "present",
+      "size_bytes": 58144,
+      "sha256": "1c03448ab34c5feb708409c0b619e917a2d091372df223ae47d3462af6546556"
+    },
+    {
+      "path": "plot_single_review_pilot.py",
+      "status": "present",
+      "size_bytes": 1132,
+      "sha256": "14a56cb942a2a939075031505f597d125e261250754e662fb9400079a3848e2a"
+    },
+    {
+      "path": "risk_fusion_cases.csv",
+      "status": "present",
+      "size_bytes": 262,
+      "sha256": "644abe7f82c53102b8b2934a53f0ef25851c512a9129334ed4a1678775565ece"
+    },
+    {
+      "path": "cybersense_model.pkl",
+      "status": "present",
+      "size_bytes": 800329,
+      "sha256": "2bf7e9846910d03e3fb75f57fba911d96c9021f00c021abbbce9f6fdcbf3cf88"
+    },
+    {
+      "path": "cybersense_model_all.pkl",
+      "status": "present",
+      "size_bytes": 918569,
+      "sha256": "4f4ff92bfccbc6a85bab54c74981e2f1257560d73693317d153dc11596ac3a21"
+    },
+    {
+      "path": "dataset\\Subset0.csv",
+      "status": "present",
+      "size_bytes": 9239446060,
+      "sha256": null,
+      "hash_skipped_reason": "File exceeds 50 MiB; hashing skipped to avoid unnecessary processing of large datasets."
+    },
+    {
+      "path": "dataset\\Subset1.csv",
+      "status": "present",
+      "size_bytes": 9239600434,
+      "sha256": null,
+      "hash_skipped_reason": "File exceeds 50 MiB; hashing skipped to avoid unnecessary processing of large datasets."
+    },
+    {
+      "path": "dataset\\Subset2.csv",
+      "status": "present",
+      "size_bytes": 9239380812,
+      "sha256": null,
+      "hash_skipped_reason": "File exceeds 50 MiB; hashing skipped to avoid unnecessary processing of large datasets."
+    },
+    {
+      "path": "dataset\\Subset3.csv",
+      "status": "present",
+      "size_bytes": 9239468823,
+      "sha256": null,
+      "hash_skipped_reason": "File exceeds 50 MiB; hashing skipped to avoid unnecessary processing of large datasets."
+    },
+    {
+      "path": "scenario_pilot_data\\soc_alerts.csv",
+      "status": "present",
+      "size_bytes": 153583,
+      "sha256": "8163c5de503857a33c43d4d75868c73c6293d5646b1239fbffcb78299ecf8d9c"
+    },
+    {
+      "path": "scenario_pilot_data\\assets.csv",
+      "status": "present",
+      "size_bytes": 3572,
+      "sha256": "9fc51a4e5f843ede5b3ffa1ad66f4903251e6b53296037a0e66a25fbad824b4a"
+    },
+    {
+      "path": "scenario_pilot_data\\cti_indicators.csv",
+      "status": "present",
+      "size_bytes": 8691,
+      "sha256": "b818d47f16f18f92a8860ce1c8f144755e03208ba5b49bd0c20709bc202b1c04"
+    },
+    {
+      "path": "scenario_pilot_data\\analyst_feedback.csv",
+      "status": "present",
+      "size_bytes": 18092,
+      "sha256": "1b0a39a3db974157b81c9596e98afa987f5db3aeb7530980a422f7335c3c9416"
+    },
+    {
+      "path": "scenario_pilot_data\\vulnerability_context.csv",
+      "status": "not_generated"
+    },
+    {
+      "path": "scenario_pilot_data\\vulnerability_context_metadata.json",
+      "status": "not_generated"
+    },
+    {
+      "path": "scenario_pilot_data\\synthetic_pilot_rankings.csv",
+      "status": "present",
+      "size_bytes": 29354,
+      "sha256": "37492505bdd7879322ce8e281edb12e591ed93a53923268fa9a07be81ef8ea70"
+    },
+    {
+      "path": "scenario_pilot_data\\synthetic_pilot_metrics.json",
+      "status": "present",
+      "size_bytes": 1597,
+      "sha256": "9242a91bd3c131c6dbfa0ebc8f2907230194d2709609bf6bfed6d3e8f320256f"
+    },
+    {
+      "path": "scenario_pilot_data\\synthetic_pilot_ablation.csv",
+      "status": "present",
+      "size_bytes": 48474,
+      "sha256": "aca90041e2a74cea855f06feecd33282acb3bbed92247d406b208d6f7a2460f3"
+    },
+    {
+      "path": "scenario_pilot_data\\synthetic_pilot_ablation_metrics.json",
+      "status": "present",
+      "size_bytes": 3013,
+      "sha256": "f98e8569db24530b2abe1fa261869b1df55e9973370a0a47343f29f0e618d80c"
+    },
+    {
+      "path": "scenario_pilot_data\\reference_priority_review_pack_single_50.csv",
+      "status": "present",
+      "size_bytes": 11231,
+      "sha256": "0724a659178c1a54c20e7ac6e18132e946f159462d9654fcee577565c7f74817"
+    },
+    {
+      "path": "scenario_pilot_data\\review_pack_single_50_completed.csv",
+      "status": "present",
+      "size_bytes": 46238,
+      "sha256": "74c72592bc64b8d45123707dd322dc743db107177b37daa71f4d61df5fdf7dbc"
+    }
+  ],
+  "limitations": [
+    "MU-IoT perfect-score results require further leakage-resistant validation.",
+    "Synthetic labels depend on contextual features used by risk fusion.",
+    "Synthetic analyst feedback is not independent operational ground truth.",
+    "CVSS is not linked to the current alert cases.",
+    "The 50-case pilot used one reviewer who saw AI-generated draft priorities; it is not independent validation."
+  ]
+}

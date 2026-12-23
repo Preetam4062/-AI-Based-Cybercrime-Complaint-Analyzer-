@@ -30,3 +30,17 @@ Thumbs.db
 # _legacy/
 
 .vercel
+
+
+# Python virtual environments & cache
+venv/
+.venv/
+ml/.venv/
+__pycache__/
+*.pyc
+
+# Large ML training datasets (exceeds GitHub 100 MB file limit)
+ml/dataset/
+
+# Backup files
+*.bak

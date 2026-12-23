@@ -1,496 +1,980 @@
-import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { PageContainer } from '@/components/layout/PageContainer';
-import { 
-  Shield, Users, Activity, Database, Server, CreditCard, 
-  MessageSquare, Search, Filter, MoreVertical, 
-  ChevronLeft, ChevronRight, Lock, CheckCircle, XCircle, FileText,
-  Cpu, HardDrive, Wifi, AlertTriangle
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Shield,
+  Users,
+  FileText,
+  Clock,
+  Search,
+  RefreshCw,
+  X,
+  CheckCircle,
+  AlertTriangle,
+  Loader2,
+  Eye,
+  UserRound,
+  CalendarDays,
+  Activity,
 } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { cn } from '@/lib/utils';
-import { 
-  AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, 
-  ResponsiveContainer, PieChart, Pie, Cell, Legend, BarChart, Bar
-} from 'recharts';
 
-// --- MOCK DATA ---
-const API_USAGE_DATA = Array.from({ length: 14 }, (_, i) => ({
-  day: `Day ${i + 1}`,
-  calls: Math.floor(Math.random() * 50000) + 10000
-}));
+import api from '../services/api';
 
-const SUBSCRIPTION_DATA = [
-  { name: 'Enterprise', value: 45, color: '#4f46e5' }, // indigo-600
-  { name: 'Pro', value: 120, color: '#8b5cf6' },       // violet-500
-  { name: 'Basic', value: 350, color: '#06b6d4' },       // cyan-500
-];
+interface CaseUser {
+  _id: string;
+  name?: string;
+  email?: string;
+  profilePicture?: string;
+}
 
-const MOCK_USERS = Array.from({ length: 45 }, (_, i) => ({
-  id: `USR-${1000 + i}`,
-  name: `User ${i + 1}`,
-  email: `user${i + 1}@enterprise.com`,
-  role: i % 10 === 0 ? 'Admin' : i % 5 === 0 ? 'Analyst' : 'Viewer',
-  status: i % 8 === 0 ? 'Suspended' : 'Active',
-  plan: i % 10 === 0 ? 'Enterprise' : i % 5 === 0 ? 'Pro' : 'Basic',
-  lastLogin: '2 hours ago'
-}));
+interface CaseItem {
+  _id: string;
+  title?: string;
+  description?: string;
+  status?: string;
+  category?: string;
+  priority?: string;
+  createdAt?: string;
+  updatedAt?: string;
+  user?: CaseUser;
+  [key: string]: any;
+}
 
-const MOCK_REPORTS = Array.from({ length: 25 }, (_, i) => {
-  const risk = Math.floor(Math.random() * 100);
-  return {
-    id: `REP-${2000 + i}`,
-    target: i % 3 === 0 ? 'api.production.com' : i % 2 === 0 ? 'internal-db-cluster' : 'corp-website',
-    generatedBy: `USR-${1000 + (i % 10)}`,
-    date: new Date(Date.now() - Math.random() * 10000000000).toLocaleDateString(),
-    riskScore: risk,
-    riskLevel: risk > 80 ? 'CRITICAL' : risk > 50 ? 'HIGH' : 'LOW',
-    status: i % 5 === 0 ? 'Archived' : 'Active'
+interface Stats {
+  totalUsers: number;
+  totalCases: number;
+  resolvedCases: number;
+  underReviewCases: number;
+  investigatingCases: number;
+  pendingCases: number;
+}
+
+interface AdminUser {
+  _id: string;
+  name?: string;
+  email?: string;
+  role?: string;
+  createdAt?: string;
+  profilePicture?: string;
+}
+
+const defaultStats: Stats = {
+  totalUsers: 0,
+  totalCases: 0,
+  resolvedCases: 0,
+  underReviewCases: 0,
+  investigatingCases: 0,
+  pendingCases: 0,
+};
+
+const statusClasses: Record<string, string> = {
+  pending:
+    'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400',
+  'under review':
+    'bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-400',
+  investigating:
+    'bg-purple-50 text-purple-700 dark:bg-purple-500/10 dark:text-purple-400',
+  resolved:
+    'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400',
+};
+
+const normalizeStatus = (status?: string) =>
+  String(status || 'Pending').trim().toLowerCase();
+
+const formatStatus = (status?: string) => {
+  const normalized = normalizeStatus(status);
+
+  return normalized
+    .split(' ')
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ');
+};
+
+const formatDate = (date?: string) => {
+  if (!date) return '—';
+
+  const parsed = new Date(date);
+
+  if (Number.isNaN(parsed.getTime())) {
+    return '—';
   }
-});
 
-const SYSTEM_LOGS = [
-  { time: '10:42:01', level: 'INFO', msg: 'Admin USR-1000 authenticated successfully.' },
-  { time: '10:45:12', level: 'WARN', msg: 'API Rate limit approaching for USR-1015 (85% capacity).' },
-  { time: '11:02:44', level: 'ERROR', msg: 'Failed login attempt from IP 192.168.1.55 (Blocked).' },
-  { time: '11:15:00', level: 'INFO', msg: 'Daily incremental backup sequence completed.' },
-  { time: '11:30:22', level: 'CRITICAL', msg: 'Database latency spike detected on cluster-02. Re-routing.' },
-  { time: '11:45:10', level: 'INFO', msg: 'Neural Analysis Engine updated to v4.2.1.' },
-];
+  return parsed.toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+};
 
-export default function AdminDashboard() {
-  const [activeTab, setActiveTab] = useState('overview');
-  
-  // User Table State
-  const [searchQuery, setSearchQuery] = useState('');
-  const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 8;
+const getCaseId = (id?: string) => {
+  if (!id) return 'CY-UNKNOWN';
 
-  // Report Table State
-  const [reportSearch, setReportSearch] = useState('');
-  const [reportPage, setReportPage] = useState(1);
+  return `CY-${String(id).slice(-8).toUpperCase()}`;
+};
 
-  // Filter Users
-  const filteredUsers = MOCK_USERS.filter(u => 
-    u.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
-    u.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    u.role.toLowerCase().includes(searchQuery.toLowerCase())
+const getErrorMessage = (error: any) => {
+  return (
+    error?.response?.data?.message ||
+    error?.response?.data?.error ||
+    error?.message ||
+    'Unable to load data.'
   );
-  const totalPages = Math.ceil(filteredUsers.length / itemsPerPage);
-  const currentUsers = filteredUsers.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+};
 
-  // Filter Reports
-  const filteredReports = MOCK_REPORTS.filter(r => 
-    r.id.toLowerCase().includes(reportSearch.toLowerCase()) || 
-    r.target.toLowerCase().includes(reportSearch.toLowerCase())
-  );
-  const reportTotalPages = Math.ceil(filteredReports.length / itemsPerPage);
-  const currentReports = filteredReports.slice((reportPage - 1) * itemsPerPage, reportPage * itemsPerPage);
+const AdminDashboard: React.FC = () => {
+  const [stats, setStats] = useState<Stats>(defaultStats);
+  const [cases, setCases] = useState<CaseItem[]>([]);
+  const [users, setUsers] = useState<AdminUser[]>([]);
 
-  const TABS = [
-    { id: 'overview', label: 'Analytics', icon: Activity },
-    { id: 'users', label: 'Users', icon: Users },
-    { id: 'reports', label: 'Global Reports', icon: FileText },
-    { id: 'system', label: 'System Health', icon: Server },
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const [activeSection, setActiveSection] = useState<
+    'overview' | 'cases' | 'users'
+  >('overview');
+
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('All');
+
+  const [selectedCase, setSelectedCase] = useState<CaseItem | null>(null);
+  const [updatingCase, setUpdatingCase] = useState(false);
+
+  const [errors, setErrors] = useState<string[]>([]);
+
+  const loadDashboard = useCallback(async (showRefresh = false) => {
+    try {
+      if (showRefresh) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
+
+      setErrors([]);
+
+      const newErrors: string[] = [];
+
+      try {
+        const response = await api.get('/admin/stats');
+
+        const data = response?.data || {};
+
+        setStats({
+          totalUsers: Number(data.totalUsers ?? data.users ?? 0),
+          totalCases: Number(data.totalCases ?? data.cases ?? 0),
+          resolvedCases: Number(data.resolvedCases ?? data.resolved ?? 0),
+          underReviewCases: Number(
+            data.underReviewCases ?? data.underReview ?? 0
+          ),
+          investigatingCases: Number(
+            data.investigatingCases ?? data.investigating ?? 0
+          ),
+          pendingCases: Number(data.pendingCases ?? data.pending ?? 0),
+        });
+      } catch (error) {
+        newErrors.push(`Stats: ${getErrorMessage(error)}`);
+      }
+
+      try {
+        const response = await api.get('/admin/cases');
+
+        const data = response?.data;
+
+        const caseList = Array.isArray(data)
+          ? data
+          : Array.isArray(data?.cases)
+            ? data.cases
+            : Array.isArray(data?.data)
+              ? data.data
+              : [];
+
+        setCases(caseList);
+      } catch (error) {
+        newErrors.push(`Cases: ${getErrorMessage(error)}`);
+      }
+
+      try {
+        const response = await api.get('/admin/users');
+
+        const data = response?.data;
+
+        const userList = Array.isArray(data)
+          ? data
+          : Array.isArray(data?.users)
+            ? data.users
+            : Array.isArray(data?.data)
+              ? data.data
+              : [];
+
+        setUsers(userList);
+      } catch (error) {
+        newErrors.push(`Users: ${getErrorMessage(error)}`);
+      }
+
+      setErrors(newErrors);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadDashboard();
+  }, [loadDashboard]);
+
+  const filteredCases = useMemo(() => {
+    const query = search.trim().toLowerCase();
+
+    return cases.filter((item) => {
+      const itemStatus = formatStatus(item.status);
+
+      const matchesStatus =
+        statusFilter === 'All' || itemStatus === statusFilter;
+
+      if (!matchesStatus) {
+        return false;
+      }
+
+      if (!query) {
+        return true;
+      }
+
+      const searchableText = [
+        item.title,
+        item.description,
+        item.category,
+        item.priority,
+        item.user?.name,
+        item.user?.email,
+        getCaseId(item._id),
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+
+      return searchableText.includes(query);
+    });
+  }, [cases, search, statusFilter]);
+
+  const handleStatusUpdate = async (newStatus: string) => {
+    if (!selectedCase?._id) return;
+
+    try {
+      setUpdatingCase(true);
+
+      await api.patch(`/admin/cases/${selectedCase._id}/status`, {
+        status: newStatus,
+      });
+
+      setCases((previous) =>
+        previous.map((item) =>
+          item._id === selectedCase._id
+            ? {
+                ...item,
+                status: newStatus,
+              }
+            : item
+        )
+      );
+
+      setSelectedCase((previous) =>
+        previous
+          ? {
+              ...previous,
+              status: newStatus,
+            }
+          : null
+      );
+
+      setStats((previous) => {
+        const updated = { ...previous };
+
+        const oldStatus = normalizeStatus(selectedCase.status);
+        const newNormalizedStatus = normalizeStatus(newStatus);
+
+        if (oldStatus === 'pending' && updated.pendingCases > 0) {
+          updated.pendingCases -= 1;
+        }
+
+        if (
+          oldStatus === 'under review' &&
+          updated.underReviewCases > 0
+        ) {
+          updated.underReviewCases -= 1;
+        }
+
+        if (
+          oldStatus === 'investigating' &&
+          updated.investigatingCases > 0
+        ) {
+          updated.investigatingCases -= 1;
+        }
+
+        if (oldStatus === 'resolved' && updated.resolvedCases > 0) {
+          updated.resolvedCases -= 1;
+        }
+
+        if (newNormalizedStatus === 'pending') {
+          updated.pendingCases += 1;
+        }
+
+        if (newNormalizedStatus === 'under review') {
+          updated.underReviewCases += 1;
+        }
+
+        if (newNormalizedStatus === 'investigating') {
+          updated.investigatingCases += 1;
+        }
+
+        if (newNormalizedStatus === 'resolved') {
+          updated.resolvedCases += 1;
+        }
+
+        return updated;
+      });
+    } catch (error) {
+      setErrors([getErrorMessage(error)]);
+    } finally {
+      setUpdatingCase(false);
+    }
+  };
+
+  const statCards = [
+    {
+      label: 'Total Users',
+      value: stats.totalUsers,
+      icon: Users,
+    },
+    {
+      label: 'Total Cases',
+      value: stats.totalCases,
+      icon: FileText,
+    },
+    {
+      label: 'Pending',
+      value: stats.pendingCases,
+      icon: Clock,
+    },
+    {
+      label: 'Under Review',
+      value: stats.underReviewCases,
+      icon: Activity,
+    },
+    {
+      label: 'Investigating',
+      value: stats.investigatingCases,
+      icon: AlertTriangle,
+    },
+    {
+      label: 'Resolved',
+      value: stats.resolvedCases,
+      icon: CheckCircle,
+    },
   ];
 
-  return (
-    <PageContainer>
-      <div className="space-y-6 pb-16 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      
-      {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-slate-900/60 p-6 rounded-2xl border border-white/10 backdrop-blur-xl shadow-2xl relative overflow-hidden">
-        <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-red-500 via-orange-500 to-indigo-500" />
-        <div className="flex items-center gap-4 relative z-10">
-          <div className="p-3 bg-gradient-to-br from-slate-800 to-slate-900 rounded-xl border border-white/10 shadow-lg">
-            <Shield className="w-8 h-8 text-white" />
+  if (loading) {
+    return (
+      <div className="min-h-screen w-full min-w-0 overflow-x-hidden bg-slate-50 px-4 py-6 text-slate-900 sm:px-6 lg:px-8 dark:bg-slate-950 dark:text-white">
+        <div className="mx-auto w-full max-w-[1600px]">
+          <div className="mb-8">
+            <div className="h-8 w-64 animate-pulse rounded-lg bg-slate-200 dark:bg-slate-800" />
+            <div className="mt-3 h-4 w-96 max-w-full animate-pulse rounded bg-slate-200 dark:bg-slate-800" />
           </div>
-          <div>
-            <h1 className="text-3xl font-black text-white tracking-tight">Admin Console</h1>
-            <p className="text-slate-400 font-medium">Global platform administration and telemetry.</p>
+
+          <div className="grid w-full grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {Array.from({ length: 6 }).map((_, index) => (
+              <div
+                key={index}
+                className="h-32 animate-pulse rounded-2xl bg-white shadow-sm dark:bg-slate-900"
+              />
+            ))}
           </div>
         </div>
-        <div className="flex flex-wrap gap-2 relative z-10 bg-black/40 p-1.5 rounded-xl border border-white/5">
-          {TABS.map(tab => (
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen w-full min-w-0 overflow-x-hidden bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-white">
+      {/* IMPORTANT:
+          This container is width-contained inside AdminLayout.
+          No fixed/absolute positioning and no ml-64/w-screen.
+      */}
+      <div className="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8 xl:px-10">
+        {/* Header */}
+        <header className="mb-8 flex min-w-0 flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <div className="flex items-center gap-3">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white shadow-sm">
+                <Shield className="h-5 w-5" />
+              </div>
+
+              <div className="min-w-0">
+                <h1 className="truncate text-2xl font-bold tracking-tight sm:text-3xl">
+                  Admin Dashboard
+                </h1>
+
+                <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                  Monitor CyberSense activity, cases and users.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => loadDashboard(true)}
+            disabled={refreshing}
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            <RefreshCw
+              className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`}
+            />
+            Refresh
+          </button>
+        </header>
+
+        {/* API warnings */}
+        {errors.length > 0 && (
+          <div className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-500/20 dark:bg-amber-500/10">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
+
+              <div className="min-w-0">
+                <p className="font-semibold text-amber-800 dark:text-amber-300">
+                  Some dashboard data could not be loaded
+                </p>
+
+                <div className="mt-1 space-y-1 text-sm text-amber-700 dark:text-amber-400">
+                  {errors.map((error, index) => (
+                    <p key={index}>{error}</p>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Section navigation */}
+        <div className="mb-6 flex w-full min-w-0 gap-2 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-2 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          {[
+            { id: 'overview', label: 'Overview' },
+            { id: 'cases', label: 'Cases' },
+            { id: 'users', label: 'Users' },
+          ].map((item) => (
             <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
-              className={cn(
-                "flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold transition-all",
-                activeTab === tab.id 
-                  ? "bg-indigo-600 text-white shadow-lg shadow-indigo-500/25" 
-                  : "text-slate-400 hover:text-white hover:bg-white/5"
-              )}
+              key={item.id}
+              type="button"
+              onClick={() =>
+                setActiveSection(
+                  item.id as 'overview' | 'cases' | 'users'
+                )
+              }
+              className={`shrink-0 rounded-xl px-6 py-3 text-sm font-medium transition ${
+                activeSection === item.id
+                  ? 'bg-blue-600 text-white shadow-sm'
+                  : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800'
+              }`}
             >
-              <tab.icon className="w-4 h-4" />
-              {tab.label}
+              {item.label}
             </button>
           ))}
         </div>
-      </div>
 
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={activeTab}
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -10 }}
-          transition={{ duration: 0.2 }}
-        >
-          {/* --- TAB: OVERVIEW & ANALYTICS --- */}
-          {activeTab === 'overview' && (
-            <div className="space-y-6">
-              {/* KPI Cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-                {[
-                  { label: 'Total Users', value: '45,210', icon: Users, color: 'text-blue-400', border: 'border-blue-500/20', bg: 'bg-blue-500/10' },
-                  { label: 'Active Subs', value: '12,804', icon: CreditCard, color: 'text-purple-400', border: 'border-purple-500/20', bg: 'bg-purple-500/10' },
-                  { label: 'API Calls (24h)', value: '1.2M', icon: Database, color: 'text-indigo-400', border: 'border-indigo-500/20', bg: 'bg-indigo-500/10' },
-                  { label: 'System Health', value: '99.9%', icon: Activity, color: 'text-green-400', border: 'border-green-500/20', bg: 'bg-green-500/10' },
-                ].map((kpi, i) => (
-                  <Card key={i} className={cn("border bg-slate-900/60 backdrop-blur-xl overflow-hidden relative group shadow-xl", kpi.border)}>
-                    <div className="absolute top-0 right-0 p-4 opacity-5 group-hover:opacity-10 transition-opacity group-hover:scale-110 duration-500">
-                      <kpi.icon className={cn("w-24 h-24", kpi.color)} />
-                    </div>
-                    <CardHeader className="pb-2">
-                      <CardTitle className="text-xs font-bold text-slate-400 uppercase tracking-widest">{kpi.label}</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                      <p className={cn("text-4xl font-black font-mono tracking-tighter drop-shadow-lg", kpi.color)}>{kpi.value}</p>
-                    </CardContent>
-                  </Card>
-                ))}
-              </div>
+        {/* Overview */}
+        {activeSection === 'overview' && (
+          <section className="min-w-0">
+            <div className="grid w-full grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              {statCards.map((card) => {
+                const Icon = card.icon;
 
-              {/* Charts Grid */}
-              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                <Card className="border-white/10 bg-slate-900/60 backdrop-blur-xl lg:col-span-2 shadow-xl">
-                  <CardHeader className="border-b border-white/5 bg-white/5">
-                    <CardTitle className="flex items-center gap-2 text-slate-200">
-                      <Database className="w-5 h-5 text-indigo-400" /> Global API Usage (14 Days)
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="h-[320px] pt-6">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <AreaChart data={API_USAGE_DATA} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                        <defs>
-                          <linearGradient id="colorCalls" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="5%" stopColor="#6366f1" stopOpacity={0.4}/>
-                            <stop offset="95%" stopColor="#6366f1" stopOpacity={0}/>
-                          </linearGradient>
-                        </defs>
-                        <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" vertical={false} />
-                        <XAxis dataKey="day" stroke="#64748b" fontSize={12} tickLine={false} axisLine={false} />
-                        <YAxis stroke="#64748b" fontSize={12} tickLine={false} axisLine={false} tickFormatter={(v) => `${v / 1000}k`} />
-                        <RechartsTooltip 
-                          contentStyle={{ backgroundColor: 'rgba(15,23,42,0.9)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '8px' }}
-                          itemStyle={{ color: '#fff' }}
-                        />
-                        <Area type="monotone" dataKey="calls" stroke="#6366f1" strokeWidth={3} fillOpacity={1} fill="url(#colorCalls)" />
-                      </AreaChart>
-                    </ResponsiveContainer>
-                  </CardContent>
-                </Card>
+                return (
+                  <div
+                    key={card.label}
+                    className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+                  >
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium text-slate-500 dark:text-slate-400">
+                          {card.label}
+                        </p>
 
-                <Card className="border-white/10 bg-slate-900/60 backdrop-blur-xl shadow-xl">
-                  <CardHeader className="border-b border-white/5 bg-white/5">
-                    <CardTitle className="flex items-center gap-2 text-slate-200">
-                      <CreditCard className="w-5 h-5 text-purple-400" /> Subscription Distribution
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="h-[320px] pt-6">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <PieChart>
-                        <Pie data={SUBSCRIPTION_DATA} cx="50%" cy="50%" innerRadius={70} outerRadius={100} paddingAngle={5} dataKey="value" stroke="none">
-                          {SUBSCRIPTION_DATA.map((entry, index) => <Cell key={`cell-${index}`} fill={entry.color} />)}
-                        </Pie>
-                        <RechartsTooltip 
-                          contentStyle={{ backgroundColor: 'rgba(15,23,42,0.9)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '8px' }} 
-                        />
-                        <Legend verticalAlign="bottom" height={36} iconType="circle" wrapperStyle={{ paddingTop: '20px' }} />
-                      </PieChart>
-                    </ResponsiveContainer>
-                  </CardContent>
-                </Card>
-              </div>
-            </div>
-          )}
-
-          {/* --- TAB: USERS --- */}
-          {activeTab === 'users' && (
-            <Card className="border-white/10 bg-slate-900/60 backdrop-blur-xl shadow-xl">
-              <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/5 bg-white/5">
-                <div>
-                  <CardTitle className="text-xl font-bold text-slate-200">User Directory</CardTitle>
-                  <CardDescription className="text-slate-400">Manage roles, permissions, and account status.</CardDescription>
-                </div>
-                <div className="flex items-center gap-2">
-                  <div className="relative">
-                    <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
-                    <Input 
-                      placeholder="Search users..." 
-                      value={searchQuery}
-                      onChange={(e) => { setSearchQuery(e.target.value); setCurrentPage(1); }}
-                      className="pl-9 bg-black/40 border-white/10 w-64 text-slate-200 focus-visible:ring-1 focus-visible:ring-indigo-500"
-                    />
-                  </div>
-                  <Button variant="outline" className="border-white/10 bg-black/40 hover:bg-white/10">
-                    <Filter className="w-4 h-4" />
-                  </Button>
-                </div>
-              </CardHeader>
-              <CardContent className="p-0">
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-sm whitespace-nowrap">
-                    <thead className="bg-black/40 text-slate-400">
-                      <tr>
-                        <th className="p-4 font-bold uppercase tracking-widest text-xs">User ID</th>
-                        <th className="p-4 font-bold uppercase tracking-widest text-xs">Name / Email</th>
-                        <th className="p-4 font-bold uppercase tracking-widest text-xs">Role</th>
-                        <th className="p-4 font-bold uppercase tracking-widest text-xs">Plan</th>
-                        <th className="p-4 font-bold uppercase tracking-widest text-xs">Status</th>
-                        <th className="p-4 font-bold uppercase tracking-widest text-xs text-center">Action</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-white/5">
-                      {currentUsers.map(user => (
-                        <tr key={user.id} className="hover:bg-white/5 transition-colors">
-                          <td className="p-4 font-mono text-indigo-400 font-bold">{user.id}</td>
-                          <td className="p-4">
-                            <p className="font-bold text-white">{user.name}</p>
-                            <p className="text-slate-500 text-xs">{user.email}</p>
-                          </td>
-                          <td className="p-4">
-                            <span className={cn("px-2 py-1 rounded text-xs font-bold border uppercase tracking-widest", 
-                              user.role === 'Admin' ? 'bg-red-500/10 text-red-400 border-red-500/20' : 
-                              user.role === 'Analyst' ? 'bg-blue-500/10 text-blue-400 border-blue-500/20' : 'bg-slate-800 text-slate-400 border-slate-700'
-                            )}>{user.role}</span>
-                          </td>
-                          <td className="p-4 text-slate-300 font-medium">{user.plan}</td>
-                          <td className="p-4">
-                            <span className={cn("flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider", user.status === 'Active' ? 'text-green-400' : 'text-red-400')}>
-                              {user.status === 'Active' ? <CheckCircle className="w-4 h-4" /> : <XCircle className="w-4 h-4" />} {user.status}
-                            </span>
-                          </td>
-                          <td className="p-4 text-center">
-                            <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-500 hover:text-white">
-                              <MoreVertical className="w-4 h-4" />
-                            </Button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                  
-                  {/* Pagination */}
-                  <div className="flex items-center justify-between p-4 border-t border-white/5 text-sm text-slate-400 bg-black/20">
-                    <span>Showing {Math.min((currentPage - 1) * itemsPerPage + 1, filteredUsers.length)} to {Math.min(currentPage * itemsPerPage, filteredUsers.length)} of {filteredUsers.length}</span>
-                    <div className="flex gap-2">
-                      <Button variant="outline" size="icon" className="h-8 w-8 border-white/10 hover:bg-white/10 bg-transparent" disabled={currentPage === 1} onClick={() => setCurrentPage(p => p - 1)}>
-                        <ChevronLeft className="w-4 h-4" />
-                      </Button>
-                      <Button variant="outline" size="icon" className="h-8 w-8 border-white/10 hover:bg-white/10 bg-transparent" disabled={currentPage === totalPages || totalPages === 0} onClick={() => setCurrentPage(p => p + 1)}>
-                        <ChevronRight className="w-4 h-4" />
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          )}
-
-          {/* --- TAB: REPORTS --- */}
-          {activeTab === 'reports' && (
-             <Card className="border-white/10 bg-slate-900/60 backdrop-blur-xl shadow-xl">
-             <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/5 bg-white/5">
-               <div>
-                 <CardTitle className="text-xl font-bold text-slate-200">Global Scan Reports</CardTitle>
-                 <CardDescription className="text-slate-400">Monitor all vulnerability scans generated across the platform.</CardDescription>
-               </div>
-               <div className="flex items-center gap-2">
-                 <div className="relative">
-                   <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
-                   <Input 
-                     placeholder="Search reports or targets..." 
-                     value={reportSearch}
-                     onChange={(e) => { setReportSearch(e.target.value); setReportPage(1); }}
-                     className="pl-9 bg-black/40 border-white/10 w-64 text-slate-200 focus-visible:ring-1 focus-visible:ring-indigo-500"
-                   />
-                 </div>
-                 <Button variant="outline" className="border-white/10 bg-black/40 hover:bg-white/10">
-                   <Filter className="w-4 h-4" />
-                 </Button>
-               </div>
-             </CardHeader>
-             <CardContent className="p-0">
-               <div className="overflow-x-auto">
-                 <table className="w-full text-left text-sm whitespace-nowrap">
-                   <thead className="bg-black/40 text-slate-400">
-                     <tr>
-                       <th className="p-4 font-bold uppercase tracking-widest text-xs">Report ID</th>
-                       <th className="p-4 font-bold uppercase tracking-widest text-xs">Target Entity</th>
-                       <th className="p-4 font-bold uppercase tracking-widest text-xs">Generated By</th>
-                       <th className="p-4 font-bold uppercase tracking-widest text-xs">Risk Score</th>
-                       <th className="p-4 font-bold uppercase tracking-widest text-xs">Status</th>
-                       <th className="p-4 font-bold uppercase tracking-widest text-xs text-center">Action</th>
-                     </tr>
-                   </thead>
-                   <tbody className="divide-y divide-white/5">
-                     {currentReports.map(report => (
-                       <tr key={report.id} className="hover:bg-white/5 transition-colors">
-                         <td className="p-4 font-mono text-indigo-400 font-bold">{report.id}</td>
-                         <td className="p-4">
-                           <p className="font-bold text-white">{report.target}</p>
-                           <p className="text-slate-500 text-xs">{report.date}</p>
-                         </td>
-                         <td className="p-4 font-mono text-slate-400">{report.generatedBy}</td>
-                         <td className="p-4">
-                            <span className={cn(
-                              "font-black text-lg",
-                              report.riskScore >= 80 ? 'text-red-500' : report.riskScore >= 50 ? 'text-orange-500' : 'text-green-500'
-                            )}>{report.riskScore}</span><span className="text-slate-500 text-xs font-bold">/100</span>
-                            <span className={cn("ml-2 px-2 py-0.5 rounded text-[10px] font-bold border uppercase tracking-widest", 
-                              report.riskLevel === 'CRITICAL' ? 'bg-red-500/10 text-red-400 border-red-500/20' : 
-                              report.riskLevel === 'HIGH' ? 'bg-orange-500/10 text-orange-400 border-orange-500/20' : 'bg-green-900/20 text-green-400 border-green-500/20'
-                            )}>{report.riskLevel}</span>
-                         </td>
-                         <td className="p-4">
-                           <span className={cn("flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider", report.status === 'Active' ? 'text-blue-400' : 'text-slate-500')}>
-                             {report.status}
-                           </span>
-                         </td>
-                         <td className="p-4 text-center">
-                           <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-500 hover:text-white">
-                             <MoreVertical className="w-4 h-4" />
-                           </Button>
-                         </td>
-                       </tr>
-                     ))}
-                   </tbody>
-                 </table>
-                 
-                 {/* Pagination */}
-                 <div className="flex items-center justify-between p-4 border-t border-white/5 text-sm text-slate-400 bg-black/20">
-                   <span>Showing {Math.min((reportPage - 1) * itemsPerPage + 1, filteredReports.length)} to {Math.min(reportPage * itemsPerPage, filteredReports.length)} of {filteredReports.length}</span>
-                   <div className="flex gap-2">
-                     <Button variant="outline" size="icon" className="h-8 w-8 border-white/10 hover:bg-white/10 bg-transparent" disabled={reportPage === 1} onClick={() => setReportPage(p => p - 1)}>
-                       <ChevronLeft className="w-4 h-4" />
-                     </Button>
-                     <Button variant="outline" size="icon" className="h-8 w-8 border-white/10 hover:bg-white/10 bg-transparent" disabled={reportPage === reportTotalPages || reportTotalPages === 0} onClick={() => setReportPage(p => p + 1)}>
-                       <ChevronRight className="w-4 h-4" />
-                     </Button>
-                   </div>
-                 </div>
-               </div>
-             </CardContent>
-           </Card>
-          )}
-
-          {/* --- TAB: SYSTEM & LOGS --- */}
-          {activeTab === 'system' && (
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              
-              {/* System Health Indicators */}
-              <Card className="border-white/10 bg-slate-900/60 backdrop-blur-xl shadow-xl lg:col-span-1">
-                <CardHeader className="border-b border-white/5 bg-white/5">
-                  <CardTitle className="text-sm font-bold flex items-center gap-2 text-slate-200">
-                    <Activity className="w-4 h-4 text-cyan-400" /> Infrastructure Health
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="p-6 space-y-6">
-                  <div className="space-y-2">
-                    <div className="flex justify-between items-center text-sm">
-                      <span className="font-bold flex items-center gap-2 text-slate-300"><Cpu className="w-4 h-4 text-blue-400" /> CPU Usage</span>
-                      <span className="font-mono text-slate-400">42%</span>
-                    </div>
-                    <div className="w-full h-2 bg-black/40 rounded-full overflow-hidden border border-white/5">
-                      <div className="h-full bg-blue-500 w-[42%]" />
-                    </div>
-                  </div>
-                  <div className="space-y-2">
-                    <div className="flex justify-between items-center text-sm">
-                      <span className="font-bold flex items-center gap-2 text-slate-300"><HardDrive className="w-4 h-4 text-purple-400" /> Memory (RAM)</span>
-                      <span className="font-mono text-slate-400">78%</span>
-                    </div>
-                    <div className="w-full h-2 bg-black/40 rounded-full overflow-hidden border border-white/5">
-                      <div className="h-full bg-purple-500 w-[78%]" />
-                    </div>
-                  </div>
-                  <div className="space-y-2">
-                    <div className="flex justify-between items-center text-sm">
-                      <span className="font-bold flex items-center gap-2 text-slate-300"><Wifi className="w-4 h-4 text-green-400" /> Network I/O</span>
-                      <span className="font-mono text-slate-400">1.2 GB/s</span>
-                    </div>
-                    <div className="w-full h-2 bg-black/40 rounded-full overflow-hidden border border-white/5">
-                      <div className="h-full bg-green-500 w-[60%]" />
-                    </div>
-                  </div>
-                  
-                  <div className="mt-8 p-4 bg-orange-500/10 border border-orange-500/20 rounded-xl flex gap-3">
-                    <AlertTriangle className="w-5 h-5 text-orange-400 shrink-0" />
-                    <p className="text-xs text-orange-300 font-medium">Memory usage is approaching 80% threshold on node-worker-3. Consider horizontal scaling.</p>
-                  </div>
-                </CardContent>
-              </Card>
-
-              {/* Terminal Logs */}
-              <Card className="border-white/10 bg-slate-950 backdrop-blur-xl lg:col-span-2 shadow-2xl overflow-hidden font-mono">
-                <CardHeader className="border-b border-white/10 bg-slate-900 py-3">
-                  <CardTitle className="text-sm font-bold flex items-center gap-2 text-slate-400">
-                    <Lock className="w-4 h-4" /> /var/log/cybersense/security.log
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="p-4 h-[350px] overflow-y-auto space-y-2">
-                  {SYSTEM_LOGS.map((log, i) => (
-                    <div key={i} className="flex gap-3 text-xs sm:text-sm">
-                      <span className="text-slate-600 shrink-0">[{log.time}]</span>
-                      <span className={cn("font-bold shrink-0 w-20", 
-                        log.level === 'INFO' ? 'text-blue-500' :
-                        log.level === 'WARN' ? 'text-yellow-500' :
-                        log.level === 'ERROR' ? 'text-orange-500' : 'text-red-500'
-                      )}>{log.level}</span>
-                      <span className="text-slate-300">{log.msg}</span>
-                    </div>
-                  ))}
-                  <div className="flex gap-3 text-xs sm:text-sm animate-pulse">
-                    <span className="text-slate-600">[{new Date().toLocaleTimeString('en-US', { hour12: false })}]</span>
-                    <span className="text-slate-500">Awaiting new events...</span>
-                  </div>
-                </CardContent>
-              </Card>
-
-              {/* Feedback Module */}
-              <Card className="border-white/10 bg-slate-900/60 backdrop-blur-xl lg:col-span-3 shadow-xl mt-2">
-                <CardHeader className="border-b border-white/5 bg-white/5">
-                  <CardTitle className="flex items-center gap-2 text-slate-200"><MessageSquare className="w-5 h-5 text-green-400" /> Recent User Feedback</CardTitle>
-                </CardHeader>
-                <CardContent className="pt-6">
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                    {[
-                      { user: 'Security Team Alpha', msg: 'The new AI assistant is incredible. Cut analysis time by 40%.', rating: 5 },
-                      { user: 'DevOps Lead', msg: 'Need a way to bulk export PDF reports via API.', rating: 4 },
-                      { user: 'Network Admin', msg: 'Toolkit UI is slick, but port scanner sometimes hangs on huge subnets.', rating: 3 },
-                    ].map((fb, i) => (
-                      <div key={i} className="p-5 bg-black/40 border border-white/5 rounded-xl shadow-inner hover:border-white/10 transition-colors">
-                        <div className="flex justify-between items-center mb-3">
-                          <span className="font-bold text-slate-200 text-sm">{fb.user}</span>
-                          <span className="text-yellow-500 text-xs font-bold">{'★'.repeat(fb.rating)}{'☆'.repeat(5-fb.rating)}</span>
-                        </div>
-                        <p className="text-slate-400 text-sm leading-relaxed">{fb.msg}</p>
+                        <p className="mt-2 text-3xl font-bold tracking-tight">
+                          {card.value}
+                        </p>
                       </div>
-                    ))}
+
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-500/10 dark:text-blue-400">
+                        <Icon className="h-5 w-5" />
+                      </div>
+                    </div>
                   </div>
-                </CardContent>
-              </Card>
-
+                );
+              })}
             </div>
-          )}
-        </motion.div>
-      </AnimatePresence>
 
+            <div className="mt-6 grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-2">
+              <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+                <div className="mb-5 flex items-center justify-between gap-4">
+                  <div>
+                    <h2 className="font-semibold">Recent Cases</h2>
+                    <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                      Latest reported cybersecurity cases.
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveSection('cases')}
+                    className="shrink-0 text-sm font-medium text-blue-600 hover:text-blue-700 dark:text-blue-400"
+                  >
+                    View all
+                  </button>
+                </div>
+
+                <div className="space-y-3">
+                  {cases.slice(0, 5).map((item) => (
+                    <button
+                      key={item._id}
+                      type="button"
+                      onClick={() => setSelectedCase(item)}
+                      className="flex w-full min-w-0 items-center gap-3 rounded-xl border border-slate-100 p-3 text-left transition hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800"
+                    >
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-500/10 dark:text-blue-400">
+                        <FileText className="h-4 w-4" />
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium">
+                          {item.title || 'Untitled Case'}
+                        </p>
+
+                        <p className="mt-1 truncate text-xs text-slate-500 dark:text-slate-400">
+                          {getCaseId(item._id)} • {formatDate(item.createdAt)}
+                        </p>
+                      </div>
+
+                      <span
+                        className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${
+                          statusClasses[normalizeStatus(item.status)] ||
+                          'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                        }`}
+                      >
+                        {formatStatus(item.status)}
+                      </span>
+                    </button>
+                  ))}
+
+                  {cases.length === 0 && (
+                    <div className="rounded-xl border border-dashed border-slate-200 p-8 text-center text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                      No cases available.
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+                <div className="mb-5">
+                  <h2 className="font-semibold">Case Status</h2>
+                  <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                    Current case distribution.
+                  </p>
+                </div>
+
+                <div className="space-y-5">
+                  {[
+                    {
+                      label: 'Pending',
+                      value: stats.pendingCases,
+                    },
+                    {
+                      label: 'Under Review',
+                      value: stats.underReviewCases,
+                    },
+                    {
+                      label: 'Investigating',
+                      value: stats.investigatingCases,
+                    },
+                    {
+                      label: 'Resolved',
+                      value: stats.resolvedCases,
+                    },
+                  ].map((item) => {
+                    const percentage =
+                      stats.totalCases > 0
+                        ? Math.min(
+                            100,
+                            Math.round(
+                              (item.value / stats.totalCases) * 100
+                            )
+                          )
+                        : 0;
+
+                    return (
+                      <div key={item.label}>
+                        <div className="mb-2 flex items-center justify-between gap-4 text-sm">
+                          <span className="font-medium">{item.label}</span>
+                          <span className="text-slate-500 dark:text-slate-400">
+                            {item.value}
+                          </span>
+                        </div>
+
+                        <div className="h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                          <div
+                            className="h-full rounded-full bg-blue-600 transition-all"
+                            style={{ width: `${percentage}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* Cases */}
+        {activeSection === 'cases' && (
+          <section className="min-w-0">
+            <div className="mb-5 flex min-w-0 flex-col gap-3 lg:flex-row">
+              <div className="relative min-w-0 flex-1">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Search cases..."
+                  className="h-11 w-full min-w-0 rounded-xl border border-slate-200 bg-white pl-10 pr-4 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 dark:border-slate-800 dark:bg-slate-900"
+                />
+              </div>
+
+              <select
+                value={statusFilter}
+                onChange={(event) => setStatusFilter(event.target.value)}
+                className="h-11 shrink-0 rounded-xl border border-slate-200 bg-white px-4 text-sm outline-none focus:border-blue-500 dark:border-slate-800 dark:bg-slate-900"
+              >
+                <option value="All">All Status</option>
+                <option value="Pending">Pending</option>
+                <option value="Under Review">Under Review</option>
+                <option value="Investigating">Investigating</option>
+                <option value="Resolved">Resolved</option>
+              </select>
+            </div>
+
+            <div className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[850px] text-left">
+                  <thead className="border-b border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-950">
+                    <tr>
+                      <th className="px-5 py-4 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        Case
+                      </th>
+                      <th className="px-5 py-4 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        User
+                      </th>
+                      <th className="px-5 py-4 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        Status
+                      </th>
+                      <th className="px-5 py-4 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        Date
+                      </th>
+                      <th className="px-5 py-4 text-right text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        Action
+                      </th>
+                    </tr>
+                  </thead>
+
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {filteredCases.map((item) => (
+                      <tr
+                        key={item._id}
+                        className="transition hover:bg-slate-50 dark:hover:bg-slate-800/50"
+                      >
+                        <td className="px-5 py-4">
+                          <div className="min-w-0">
+                            <p className="max-w-[300px] truncate text-sm font-medium">
+                              {item.title || 'Untitled Case'}
+                            </p>
+
+                            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                              {getCaseId(item._id)}
+                            </p>
+                          </div>
+                        </td>
+
+                        <td className="px-5 py-4">
+                          <div className="flex items-center gap-2">
+                            <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                              {item.user?.profilePicture ? (
+                                <img
+                                  src={item.user.profilePicture}
+                                  alt=""
+                                  className="h-full w-full object-cover"
+                                />
+                              ) : (
+                                <UserRound className="h-4 w-4 text-slate-400" />
+                              )}
+                            </div>
+
+                            <div className="min-w-0">
+                              <p className="max-w-[180px] truncate text-sm">
+                                {item.user?.name || 'Unknown User'}
+                              </p>
+
+                              <p className="max-w-[180px] truncate text-xs text-slate-500 dark:text-slate-400">
+                                {item.user?.email || '—'}
+                              </p>
+                            </div>
+                          </div>
+                        </td>
+
+                        <td className="px-5 py-4">
+                          <span
+                            className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${
+                              statusClasses[normalizeStatus(item.status)] ||
+                              'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                            }`}
+                          >
+                            {formatStatus(item.status)}
+                          </span>
+                        </td>
+
+                        <td className="px-5 py-4 text-sm text-slate-500 dark:text-slate-400">
+                          {formatDate(item.createdAt)}
+                        </td>
+
+                        <td className="px-5 py-4 text-right">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedCase(item)}
+                            className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-blue-600 transition hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-500/10"
+                          >
+                            <Eye className="h-4 w-4" />
+                            View
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+
+                    {filteredCases.length === 0 && (
+                      <tr>
+                        <td
+                          colSpan={5}
+                          className="px-5 py-12 text-center text-sm text-slate-500 dark:text-slate-400"
+                        >
+                          No cases found.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* Users */}
+        {activeSection === 'users' && (
+          <section className="min-w-0">
+            <div className="mb-5">
+              <h2 className="text-xl font-semibold">User Management</h2>
+              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                Registered CyberSense users.
+              </p>
+            </div>
+
+            <div className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[700px] text-left">
+                  <thead className="border-b border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-950">
+                    <tr>
+                      <th className="px-5 py-4 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        User
+                      </th>
+                      <th className="px-5 py-4 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        Role
+                      </th>
+                      <th className="px-5 py-4 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        Joined
+                      </th>
+                    </tr>
+                  </thead>
+
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {users.map((user) => (
+                      <tr key={user._id}>
+                        <td className="px-5 py-4">
+                          <div className="flex items-center gap-3">
+                            <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-blue-50 text-blue-600 dark:bg-blue-500/10 dark:text-blue-400">
+                              {user.profilePicture ? (
+                                <img
+                                  src={user.profilePicture}
+                                  alt=""
+                                  className="h-full w-full object-cover"
+                                />
+                              ) : (
+                                <UserRound className="h-4 w-4" />
+                              )}
+                            </div>
+
+                            <div className="min-w-0">
+                              <p className="max-w-[250px] truncate text-sm font-medium">
+                                {user.name || 'Unnamed User'}
+                              </p>
+
+                              <p className="max-w-[300px] truncate text-xs text-slate-500 dark:text-slate-400">
+                                {user.email || '—'}
+                              </p>
+                            </div>
+                          </div>
+                        </td>
+
+                        <td className="px-5 py-4">
+                          <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                            {user.role || 'user'}
+                          </span>
+                        </td>
+
+                        <td className="px-5 py-4 text-sm text-slate-500 dark:text-slate-400">
+                          <span className="inline-flex items-center gap-2">
+                            <CalendarDays className="h-4 w-4" />
+                            {formatDate(user.createdAt)}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+
+                    {users.length === 0 && (
+                      <tr>
+                        <td
+                          colSpan={3}
+                          className="px-5 py-12 text-center text-sm text-slate-500 dark:text-slate-400"
+                        >
+                          No users found.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+        )}
       </div>
-    </PageContainer>
+
+      {/* Case modal */}
+      {selectedCase && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white shadow-2xl dark:bg-slate-900">
+            <div className="sticky top-0 flex items-center justify-between border-b border-slate-200 bg-white px-6 py-5 dark:border-slate-800 dark:bg-slate-900">
+              <div className="min-w-0">
+                <p className="text-xs font-medium uppercase tracking-wide text-blue-600 dark:text-blue-400">
+                  {getCaseId(selectedCase._id)}
+                </p>
+
+                <h2 className="mt-1 truncate text-xl font-semibold">
+                  {selectedCase.title || 'Untitled Case'}
+                </h2>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setSelectedCase(null)}
+                className="ml-4 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="space-y-6 p-6">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="rounded-xl bg-slate-50 p-4 dark:bg-slate-950">
+                  <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+                    Status
+                  </p>
+
+                  <p className="mt-2 text-sm font-semibold">
+                    {formatStatus(selectedCase.status)}
+                  </p>
+                </div>
+
+                <div className="rounded-xl bg-slate-50 p-4 dark:bg-slate-950">
+                  <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+                    Created
+                  </p>
+
+                  <p className="mt-2 text-sm font-semibold">
+                    {formatDate(selectedCase.createdAt)}
+                  </p>
+                </div>
+              </div>
+
+              <div>
+                <p className="mb-2 text-sm font-semibold">Reported By</p>
+
+                <div className="rounded-xl border border-slate-200 p-4 dark:border-slate-800">
+                  <p className="font-medium">
+                    {selectedCase.user?.name || 'Unknown User'}
+                  </p>
+
+                  <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                    {selectedCase.user?.email || 'No email available'}
+                  </p>
+                </div>
+              </div>
+
+              <div>
+                <p className="mb-2 text-sm font-semibold">Description</p>
+
+                <div className="rounded-xl border border-slate-200 p-4 text-sm leading-6 text-slate-600 dark:border-slate-800 dark:text-slate-300">
+                  {selectedCase.description || 'No description available.'}
+                </div>
+              </div>
+
+              <div>
+                <p className="mb-3 text-sm font-semibold">Update Status</p>
+
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {[
+                    'Pending',
+                    'Under Review',
+                    'Investigating',
+                    'Resolved',
+                  ].map((status) => (
+                    <button
+                      key={status}
+                      type="button"
+                      disabled={updatingCase}
+                      onClick={() => handleStatusUpdate(status)}
+                      className={`rounded-xl border px-4 py-3 text-left text-sm font-medium transition ${
+                        formatStatus(selectedCase.status) === status
+                          ? 'border-blue-500 bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-400'
+                          : 'border-slate-200 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800'
+                      } disabled:cursor-not-allowed disabled:opacity-60`}
+                    >
+                      <span className="flex items-center justify-between gap-3">
+                        {status}
+
+                        {formatStatus(selectedCase.status) === status && (
+                          <CheckCircle className="h-4 w-4" />
+                        )}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+
+                {updatingCase && (
+                  <div className="mt-3 flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Updating case...
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
   );
-}
+};
+
+export default AdminDashboard;

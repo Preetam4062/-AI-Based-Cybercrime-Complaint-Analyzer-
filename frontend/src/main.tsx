@@ -1,19 +1,16 @@
-import { StrictMode } from 'react'
-import { createRoot } from 'react-dom/client'
-import React from 'react'
-import ReactDOM from 'react-dom/client'
-import App from './App.jsx'
-import './index.css'
-import { GlobalErrorBoundary } from './components/GlobalErrorBoundary'
+import React from 'react';
+import { createRoot } from 'react-dom/client';
+import { App } from './App';
+import './index.css';
 
-if (import.meta.env.PROD) {
-  import('./mockApi');
+const rootElement = document.getElementById('root');
+
+if (!rootElement) {
+  throw new Error('Root element not found');
 }
 
-ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
+createRoot(rootElement).render(
   <React.StrictMode>
-    <GlobalErrorBoundary>
-      <App />
-    </GlobalErrorBoundary>
+    <App />
   </React.StrictMode>
-)
+);

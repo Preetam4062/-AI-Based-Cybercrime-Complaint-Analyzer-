@@ -1,0 +1,34 @@
+===== CYBERSECURITY SECURITY SUMMARY =====
+
+Report Generated: 13-11-2026 15:37:44
+
+===== LOGIN STATISTICS =====
+Total log entries: 10
+Successful logins: 3
+Failed logins: 7
+Invalid IP addresses: 0
+Invalid timestamps: 0
+Successful login percentage: 30.00%
+Failed login percentage: 70.00%
+
+===== IP RISK ANALYSIS =====
+192.168.1.10 | Failed attempts: 5 | Risk: HIGH | Suspicious: YES | Failed-then-success: NO | Brute force: YES
+10.0.0.5 | Failed attempts: 1 | Risk: LOW | Suspicious: NO | Failed-then-success: NO | Brute force: NO
+172.16.0.8 | Failed attempts: 1 | Risk: LOW | Suspicious: NO | Failed-then-success: NO | Brute force: NO
+
+===== FAILED LOGIN FOLLOWED BY SUCCESS =====
+No such suspicious login pattern detected.
+
+===== BRUTE FORCE ATTACK DETECTION =====
+Possible brute-force attack from: 192.168.1.10
+Failed attempts: 5
+First attempt: 2026-11-13 15:00:00
+Last attempt: 2026-11-13 15:04:00
+
+
+===== SECURITY RISK SUMMARY =====
+High Risk IPs: 1
+Medium Risk IPs: 0
+Low Risk IPs: 2
+
+===== END OF REPORT =====

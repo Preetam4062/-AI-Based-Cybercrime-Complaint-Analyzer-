@@ -1,0 +1,96 @@
+
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760" viewBox="0 0 1200 760">
+  <defs>
+    <style>
+      .title { font: bold 30px Arial, sans-serif; fill: #17365d; }
+      .heading { font: bold 19px Arial, sans-serif; fill: #17365d; }
+      .body { font: 16px Arial, sans-serif; fill: #263445; }
+      .small { font: 14px Arial, sans-serif; fill: #455468; }
+      .weight { font: bold 18px Arial, sans-serif; fill: #17365d; }
+      .box { stroke-width: 2; rx: 12; }
+      .arrow { stroke: #52677f; stroke-width: 2.5; fill: none; marker-end: url(#arrowhead); }
+    </style>
+    <marker id="arrowhead" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L0,6 L9,3 z" fill="#52677f"/>
+    </marker>
+  </defs>
+
+  <rect width="1200" height="760" fill="#ffffff"/>
+
+  <text x="600" y="48" text-anchor="middle" class="title">
+    CyberSense Contextual Risk-Fusion Model
+  </text>
+  <text x="600" y="78" text-anchor="middle" class="small">
+    Combining detection predictions with contextual security evidence
+  </text>
+
+  <!-- Input factors -->
+  <text x="235" y="125" text-anchor="middle" class="heading">Input Factors</text>
+
+  <rect x="55" y="145" width="360" height="88" fill="#eaf3ff" stroke="#3978bd" class="box"/>
+  <text x="80" y="178" class="heading">ML Prediction</text>
+  <text x="80" y="207" class="body">Attack probability (P), 0 to 1</text>
+  <rect x="345" y="160" width="55" height="35" rx="8" fill="#ffffff" stroke="#3978bd"/>
+  <text x="372" y="184" text-anchor="middle" class="weight">0.40</text>
+
+  <rect x="55" y="250" width="360" height="88" fill="#edf8ed" stroke="#4d9858" class="box"/>
+  <text x="80" y="283" class="heading">Vulnerability Severity</text>
+  <text x="80" y="312" class="body">Normalised CVSS score (V), 0 to 1</text>
+  <rect x="345" y="265" width="55" height="35" rx="8" fill="#ffffff" stroke="#4d9858"/>
+  <text x="372" y="289" text-anchor="middle" class="weight">0.25</text>
+
+  <rect x="55" y="355" width="360" height="88" fill="#f3edff" stroke="#8060b5" class="box"/>
+  <text x="80" y="388" class="heading">Threat Intelligence</text>
+  <text x="80" y="417" class="body">CTI score (T), 0 to 1</text>
+  <rect x="345" y="370" width="55" height="35" rx="8" fill="#ffffff" stroke="#8060b5"/>
+  <text x="372" y="394" text-anchor="middle" class="weight">0.20</text>
+
+  <rect x="55" y="460" width="360" height="88" fill="#fff3e5" stroke="#c98236" class="box"/>
+  <text x="80" y="493" class="heading">Asset Criticality</text>
+  <text x="80" y="522" class="body">Normalised asset score (A), 0 to 1</text>
+  <rect x="345" y="475" width="55" height="35" rx="8" fill="#ffffff" stroke="#c98236"/>
+  <text x="372" y="499" text-anchor="middle" class="weight">0.15</text>
+
+  <!-- Input connectors -->
+  <path d="M415 189 H470 V300 H525" class="arrow"/>
+  <path d="M415 294 H490 V325 H525" class="arrow"/>
+  <path d="M415 399 H490 V350 H525" class="arrow"/>
+  <path d="M415 504 H470 V375 H525" class="arrow"/>
+
+  <!-- Fusion engine -->
+  <rect x="530" y="205" width="330" height="265" fill="#f1f5fb" stroke="#254d78" stroke-width="3" rx="16"/>
+  <rect x="530" y="205" width="330" height="55" fill="#17365d" rx="14"/>
+  <path d="M530 246 H860" stroke="#17365d" stroke-width="2"/>
+  <text x="695" y="240" text-anchor="middle" font="bold 21px Arial" fill="#ffffff">
+    Risk-Fusion Engine
+  </text>
+  <text x="695" y="295" text-anchor="middle" class="heading">Weighted Scoring</text>
+  <path d="M565 315 H825" stroke="#b5c3d3" stroke-width="1.5"/>
+  <text x="695" y="350" text-anchor="middle" class="body">Combine available security evidence</text>
+  <text x="695" y="382" text-anchor="middle" class="body">Calculate contextual risk score</text>
+  <text x="695" y="414" text-anchor="middle" class="body">Prioritise security alerts</text>
+  <text x="695" y="447" text-anchor="middle" class="small">Provisional model weights</text>
+
+  <!-- Output -->
+  <path d="M860 337 H925" class="arrow"/>
+  <rect x="935" y="245" width="215" height="185" fill="#edf8ed" stroke="#4d9858" stroke-width="2.5" rx="14"/>
+  <text x="1042" y="282" text-anchor="middle" class="heading">Model Output</text>
+  <text x="1042" y="325" text-anchor="middle" class="body">Final Risk Score</text>
+  <text x="1042" y="357" text-anchor="middle" font="bold 25px Arial" fill="#26733a">0 to 1</text>
+  <path d="M970 378 H1115" stroke="#4d9858" stroke-width="2"/>
+  <text x="1042" y="405" text-anchor="middle" class="small">Ranked security alerts</text>
+
+  <!-- Formula -->
+  <rect x="55" y="585" width="1095" height="105" fill="#f5f7fa" stroke="#a6b5c7" stroke-width="2" rx="12"/>
+  <text x="600" y="618" text-anchor="middle" class="heading">Risk-Fusion Scoring Formula</text>
+  <text x="600" y="652" text-anchor="middle" font="bold 19px Arial" fill="#17365d">
+    R = 0.40P + 0.25V + 0.20T + 0.15A
+  </text>
+  <text x="600" y="676" text-anchor="middle" class="small">
+    Missing context is handled by renormalising the weights of available inputs.
+  </text>
+
+  <text x="600" y="730" text-anchor="middle" class="small">
+    Figure 5. Proposed architecture of the CyberSense Contextual Risk-Fusion Model
+  </text>
+</svg>

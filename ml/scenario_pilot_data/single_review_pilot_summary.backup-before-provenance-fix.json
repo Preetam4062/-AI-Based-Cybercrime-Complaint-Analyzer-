@@ -1,0 +1,48 @@
+{
+  "experiment": "single_reviewer_synthetic_pilot",
+  "synthetic_data": true,
+  "reviewer_count": 1,
+  "reviewed_case_count": 50,
+  "reference_priority_source": "AI-assisted human-reviewed priority assignments; one reviewer used AI-generated draft suggestions",
+  "not_independent_multi_reviewer_validation": true,
+  "metrics": {
+    "ml_only": {
+      "method": "ML-only",
+      "case_count": 50,
+      "spearman_priority_correlation": 0.5094721774024294,
+      "ndcg_at_k": 0.8316212359894223,
+      "top_k": 13,
+      "top_k_fraction": 0.25,
+      "urgent_cases_total_P1_or_P2": 17,
+      "urgent_cases_found_in_top_k": 8,
+      "precision_at_k_for_P1_or_P2": 0.6153846153846154,
+      "recall_at_k_for_P1_or_P2": 0.47058823529411764
+    },
+    "risk_fusion": {
+      "method": "Risk-Fusion",
+      "case_count": 50,
+      "spearman_priority_correlation": 0.7403869446373545,
+      "ndcg_at_k": 0.818368989495223,
+      "top_k": 13,
+      "top_k_fraction": 0.25,
+      "urgent_cases_total_P1_or_P2": 17,
+      "urgent_cases_found_in_top_k": 8,
+      "precision_at_k_for_P1_or_P2": 0.6153846153846154,
+      "recall_at_k_for_P1_or_P2": 0.47058823529411764
+    }
+  },
+  "fusion_minus_ml_only": {
+    "spearman_priority_correlation": 0.2309147672349251,
+    "ndcg_at_k": -0.013252246494199316,
+    "precision_at_k_for_P1_or_P2": 0.0,
+    "recall_at_k_for_P1_or_P2": 0.0
+  },
+  "limitations": [
+    "The source scenarios are synthetic.",
+    "Only one reviewer supplied reference priorities.",
+    "CVSS is not linked to these alert cases.",
+    "The original synthetic generator uses contextual factors when generating true_positive labels.",
+    "Results do not establish real-world SOC effectiveness.",
+    "The reviewer had access to AI-generated draft priorities, so the review is not independent of those suggestions."
+  ]
+}

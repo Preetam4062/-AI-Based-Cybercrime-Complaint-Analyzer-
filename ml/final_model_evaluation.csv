@@ -1,0 +1,2 @@
+threshold,accuracy,precision,recall,f1_score,roc_auc,average_precision,TN,FP,FN,TP,model,test_dataset,test_rows,feature_count
+0.7,0.9893,0.6163720538720538,0.9023413431916204,0.7324331082770693,0.9936608901222227,0.7580082034731496,194931,1823,317,2929,Random Forest,Subset1,200000,99
