@@ -6,6 +6,15 @@ const analyze = require('../utils/complaintAnalysis');
 
 const fail = (res, status, error) => res.status(status).json({ success: false, error });
 
+function hasDetails(value) {
+  const letters = value.match(/\p{L}/gu) || [];
+  const words = value.toLowerCase().match(/\p{L}[\p{L}\p{M}]*/gu) || [];
+  // Do not require spaces in scripts such as Chinese or Japanese.
+  return letters.length >= 8 && (new Set(words).size >= 3 ||
+    (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u.test(value) &&
+      new Set(letters).size >= 5));
+}
+
 function readDescription(value) {
   return typeof value === 'string' && value.trim().length <= 5000 ? value.trim() : '';
 }
@@ -80,7 +89,7 @@ async function checkFiles(req, res, description, loss) {
 exports.previewEvidence = async (req, res) => {
   const description = readDescription(req.body?.description);
   if (req.body?.checkConsent !== 'true' || description.length < 50 ||
-      !/[\p{L}\p{N}]/u.test(description)) {
+      !hasDetails(description)) {
     return fail(res, 400, 'Enter your description and choose Check files to continue.');
   }
   const result = await checkFiles(req, res, description, 0);
@@ -100,7 +109,7 @@ exports.createComplaint = async (req, res) => {
   if (typeof platform !== 'string' || !/[\p{L}\p{N}]/u.test(platform) || platform.trim().length > 200) {
     return fail(res, 400, 'Enter a platform of up to 200 characters.');
   }
-  if (description.length < 50 || !/[\p{L}\p{N}]/u.test(description)) return fail(res, 400, 'Enter 50 to 5,000 characters describing the incident.');
+  if (description.length < 50 || !hasDetails(description)) return fail(res, 400, 'Use 50 to 5,000 characters. Describe what happened in a few different words.');
   if (typeof loss !== 'string' || !/^\d{1,12}(?:\.\d{1,2})?$/.test(loss)) {
     return fail(res, 400, 'Enter the financial loss in rupees, or 0 for no loss.');
   }

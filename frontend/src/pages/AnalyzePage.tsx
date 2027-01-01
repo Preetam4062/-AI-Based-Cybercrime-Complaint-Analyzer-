@@ -136,6 +136,7 @@ export default function AnalyzePage({ onDraft }: { onDraft: (draft: { text: stri
       <p className="text-sm text-blue-700 dark:text-blue-300">{result.state === 'url' ? 'URL structure check' : 'AI text assessment'} · No complaint filed</p>
       <h2 className="text-xl font-semibold">{result.state === 'scored'
         ? result.score + '% · ' + result.risk + ' priority' : result.category || 'Unable to score this content'}</h2>
+      {result.state === 'scored' && <p className="font-medium text-sm">Possible incidents · {result.category}</p>}
       <p className="text-sm leading-relaxed">{result.explanation}</p>
       {result.note && <p className="text-sm text-amber-700 dark:text-amber-300">{result.note}</p>}
       {result.state === 'scored' && <p className="text-sm text-slate-400">This experimental score estimates review urgency. It cannot verify fraud or determine whether a file is safe.</p>}

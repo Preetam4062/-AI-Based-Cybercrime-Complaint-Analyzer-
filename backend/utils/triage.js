@@ -111,6 +111,46 @@ function precaution(label) {
   return 'Avoid links in the message. Open the official app directly and never share a verification code.';
 }
 
+// These English cues supplement the embedding, never bypass its support threshold.
+function contextFor(text, match) {
+  const clauses = text.toLowerCase().replace(/\b(?:did not|didn't) authori[sz]e\b/g, 'unauthorised').replace(/’/g, "'").split(/[.!?;\n]|\bbut\b/);
+  const signals = new Set();
+  let denied = false;
+  for (const part of clauses) {
+    const transfer = /\b(?:unauthori[sz]ed|fraudulent)\s+(?:upi |bank |card )?(?:transactions?|debits?|payments?|transfers?)\b/.test(part) ||
+      /\b(?:debited|transferred|sent|withdrawn)\b.{0,75}\bwithout (?:my )?(?:permission|consent|approval)\b/.test(part);
+    const shared = /\b(?:i |we )(?:shared|gave|sent|disclosed|entered)\b.{0,45}\b(?:otp|password|pin|verification code)\b/.test(part) ||
+      /\b(?:otp|password|pin)\b.{0,60}\bafter sharing it\b/.test(part);
+    const uncertain = /\b(?:no|not|never|if|might|could|prevent|denied|declined|failed|blocked|attempted|avoid|warning|example|would|didn't|wasn't|don't)\b/.test(part);
+    if (uncertain && (transfer || shared ||
+      (match.label === 'credential disclosure' && /\b(?:otp|password|pin)\b/.test(part)) ||
+      (/transfer|theft/.test(match.label) && /\b(?:transaction|payment|transfer|debited)\b/.test(part)))) {
+      denied = true;
+      continue;
+    }
+    if (transfer) signals.add('unauthorised transfer');
+    if (shared) signals.add('credential disclosure');
+  }
+  // Resolve a pronoun only across adjacent sentences mentioning the credential.
+  if (/\b(?:otp|password|pin)\b[^.!?]{0,55}[.!?]\s*after sharing it\b/i.test(text) &&
+      !/\b(?:never|not|didn't|if)\b/i.test(text.split(/after sharing it/i)[0].split(/[.!?]/).slice(-2).join(' '))) {
+    signals.add('credential disclosure');
+  }
+  // A request alone cannot establish that a credential was disclosed.
+  if (match.label === 'credential disclosure' && !signals.has(match.label) &&
+      /\b(?:asked|requested|asking|requests?|send me|please share)\b/i.test(text) &&
+      !/\b(?:shared|gave|sent|disclosed|entered|revealed|provided)\b/i.test(text)) denied = true;
+  const labels = [...new Set([match.label, ...signals])];
+  const ranked = examples.filter(([, label]) => labels.includes(label)).sort((a,b) => b[0] - a[0]);
+  const [priority, label] = ranked[0];
+  const explanation = 'MiniLM matched “' + match.label + '”. ' +
+    (ranked.length > 1 ? 'The incident checks also flagged ' + ranked.filter(r => r[1] !== match.label)
+      .map(r => '“' + r[1] + '”').join(' and ') + '. The highest priority applies once. ' : '') +
+    '“' + label + '” contributes ' + priority + ' points. ';
+  return { denied, priority, category: ranked.map(r => r[1]).join(' · '), explanation,
+    action: [...new Set(ranked.map(r => precaution(r[1])))].join(' ') };
+}
+
 let encoder;
 
 // A comparison is a text match only. It cannot verify the uploaded document.
@@ -151,21 +191,22 @@ async function compare(description, proofTexts, loss, incomplete = false, quick 
     if (!strongest && report.similarity < 0.35) {
       return defer('The description alone did not match a supported incident closely enough.');
     }
+    const context = contextFor(description, report);
+    if (context.denied) return defer('The wording may describe an attempted or disputed event. Clarify what actually happened.');
     if (quick) {
-      const score = report.priority;
+      const score = context.priority;
       return result({
-        state: 'scored', score, risk: riskLevel(score), category: report.label,
-        explanation: 'MiniLM matched the text to “' + report.label + '”. This example carries ' +
-          score + ' priority points out of 100.' + (reportText.hindi ? ' Hindi matching uses a limited glossary.' : ''),
-        action: precaution(report.label)
+        state: 'scored', score, risk: riskLevel(score), category: context.category,
+        explanation: context.explanation + (reportText.hindi ? ' Hindi matching uses a limited glossary.' : ''),
+        action: context.action
       });
     }
     const basis = !strongest ? 'description' :
       incomplete || candidates.length < parsed.length ? 'partial' : 'combined';
     const score = strongest
-      ? Math.min(100, Math.round((report.priority + strongest.priority) / 2) + (loss > 0 ? 5 : 0))
-      : report.priority;
-    let explanation = 'The description matched “' + report.label + '” (' + report.priority + ' points). ';
+      ? Math.min(100, Math.round((context.priority + strongest.priority) / 2) + (loss > 0 ? 5 : 0))
+      : context.priority;
+    let explanation = context.explanation;
     if (strongest) {
       explanation += 'The highest-priority file matched “' + strongest.label +
         '” (' + strongest.priority + ' points). Both count equally.' +
@@ -178,9 +219,9 @@ async function compare(description, proofTexts, loss, incomplete = false, quick 
       explanation += ' A limited local glossary mapped Hindi incident terms to English.';
     }
     return result({
-      state: 'scored', model: 'MiniLM L6 v2', rubric: 'triage-v2', basis, score,
+      state: 'scored', model: 'MiniLM L6 v2', rubric: 'triage-v3', category: context.category, basis, score,
       risk: riskLevel(score),
-      explanation, action: 'An administrator will review the report and original evidence.'
+      explanation, action: context.action
     });
   } catch {
     return defer(quick ? 'Local AI scoring is unavailable.' : 'Local AI scoring is unavailable. An administrator needs to review the report.');

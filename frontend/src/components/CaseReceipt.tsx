@@ -81,6 +81,10 @@ function ReceiptPriority({ analysis, id }: { analysis: Complaint['analysis']; id
           This experimental AI score estimates review urgency. It cannot verify evidence or predict the likelihood of fraud.
         </p>
       </div>
+      {analysis.category && analysis.state === 'scored' && <div className="mt-4 space-y-2 text-sm leading-relaxed">
+        <p className="font-medium">Possible incidents · {analysis.category}</p>
+        <p>{analysis.action}</p>
+      </div>}
       {analysis.explanation && (
         <details className="group mt-4 border-t border-slate-700 pt-3 text-sm">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-2 font-medium text-blue-700 dark:text-blue-300">

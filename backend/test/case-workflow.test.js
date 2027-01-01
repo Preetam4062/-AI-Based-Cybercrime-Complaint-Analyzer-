@@ -263,7 +263,8 @@ test('OCR reads screenshots and a blank image never contributes to a score', asy
     const withLoss = await request('/complaints', owner, 201, { loss: '20000', files: [file(blank, 'blank.jpg', 'image/jpeg')] });
     assert.equal(withLoss.analysis.score, other.analysis.score);
   } else assert.equal(other.analysis.score, undefined);
-  const neither = await request('/complaints', owner, 201, { description: 'x'.repeat(70), files: [file(blank, 'blank.jpg', 'image/jpeg')] });
+  await request('/complaints', owner, 400, { description: 'x'.repeat(70), files: [file(blank, 'blank.jpg', 'image/jpeg')] });
+  const neither = await request('/complaints', owner, 201, { description: 'The wooden table in the kitchen has blue plates and a green tablecloth.', files: [file(blank, 'blank.jpg', 'image/jpeg')] });
   assert.equal(neither.analysis.state, 'review');
   assert.equal(neither.analysis.score, undefined);
 });
@@ -460,4 +461,31 @@ test('quick file check accepts one JPEG, returns no raw proof and saves no case'
   body.append('evidence', image, 'second.jpg');
   assert.equal((await send()).status, 400);
   assert.equal(await Complaint.countDocuments(), before);
+});
+
+test('combined OTP disclosure and unauthorised payment give both precautions without adding scores', async t => {
+  if (!await modelAvailable()) return t.skip('Set up local model first.');
+  const text = 'I received a fraudulent call from someone claiming to be a bank manager. He requested my OTP for KYC verification. After sharing it, an unauthorized UPI transaction of Rs 50000 was made from my bank account. My money was stolen and I am unable to access my banking account.';
+  const { analysis } = await request('/complaints/quick-check', owner, 200, { text });
+  assert.equal(analysis.score, 89);
+  assert.match(analysis.category, /unauthorised transfer/);
+  assert.match(analysis.category, /credential disclosure/);
+  assert.match(analysis.action, /bank/);
+  assert.match(analysis.action, /sessions/);
+  const receipt = await request('/complaints', owner, 201, { description: text, loss: 50000 });
+  assert.equal(receipt.analysis.category, analysis.category);
+  assert.equal(receipt.analysis.rubric, 'triage-v3');
+  assert.equal(receipt.analysis.basis, 'combined');
+  const denied = await request('/complaints/quick-check', owner, 200,
+    { text: 'The bank confirmed no unauthorized UPI payment was made from my account.' });
+  assert.equal(denied.analysis.score, undefined);
+  const requestOnly = await request('/complaints/quick-check', owner, 200,
+    { text: 'A caller asked for my OTP and password for a bank account. I did not share any codes.' });
+  assert.doesNotMatch(requestOnly.analysis.category || '', /credential disclosure/);
+});
+
+test('preview and submission reject repeated filler words', async () => {
+  const report = 'testing '.repeat(10);
+  await preview([file()], { report, status: 400 });
+  await request('/complaints', owner, 400, { description: report });
 });

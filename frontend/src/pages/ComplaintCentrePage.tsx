@@ -27,6 +27,15 @@ const hint = 'text-sm text-slate-400';
 const label = 'block text-sm font-semibold mb-2';
 const warning = 'text-sm text-red-700 dark:text-red-300';
 
+function hasDetails(value: string) {
+  const letters = value.match(/\p{L}/gu) || [];
+  const words = value.toLowerCase().match(/\p{L}[\p{L}\p{M}]*/gu) || [];
+  // Do not require spaces in scripts such as Chinese or Japanese.
+  return letters.length >= 8 && (new Set(words).size >= 3 ||
+    (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u.test(value) &&
+      new Set(letters).size >= 5));
+}
+
 export default function ComplaintCentrePage({ initial, clear }: { initial: {text: string; file?: File} | null; clear: () => void }) {
   const title = 'AI Complaint Centre';
   const [imported, setImported] = useState(!!initial);
@@ -57,7 +66,7 @@ export default function ComplaintCentrePage({ initial, clear }: { initial: {text
   const valid = [
     categories.some(([name]) => name === incidentType),
     /[\p{L}\p{N}]/u.test(platform) && platform.trim().length <= 200 &&
-      /[\p{L}\p{N}]/u.test(description) && count >= 50 && count <= 5000 && lossOk,
+      hasDetails(description) && count >= 50 && count <= 5000 && lossOk,
     files.length >= 1 && files.length <= 5 && !checking && !fileError,
     !!preview && consent,
   ];
@@ -208,7 +217,7 @@ export default function ComplaintCentrePage({ initial, clear }: { initial: {text
                     value={description} onChange={e => setDescription(e.target.value)}
                     className={cn(field, 'w-full px-4 py-3 text-sm resize-y')} />
                   <p className={cn('mt-1', hint)} aria-live="polite">
-                    {count >= 50 && !/[\p{L}\p{N}]/u.test(description) ? 'Enter an incident description using words.' :
+                    {count >= 50 && !hasDetails(description) ? 'Describe what happened in a few different words. Avoid repeated letters or numbers.' :
                       count < 50 ? 'Enter at least 50 characters. ' + (50 - count) + ' remaining.' : count + ' / 5,000 characters'}
                   </p>
                 </div>
