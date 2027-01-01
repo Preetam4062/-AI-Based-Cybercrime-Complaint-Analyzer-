@@ -1,12 +1,7 @@
 const Complaint = require('../models/Complaint');
 const User = require('../models/User');
 
-const ALLOWED_STATUSES = [
-  'Pending',
-  'Under Review',
-  'Investigating',
-  'Resolved'
-];
+const ALLOWED_STATUSES = Complaint.statuses;
 
 
 // @desc    Get admin dashboard statistics
@@ -106,7 +101,7 @@ exports.getCases = async (req, res) => {
         const userEmail = caseItem.user?.email?.toLowerCase() || '';
         const incident = caseItem.incidentType?.toLowerCase() || '';
         const description = caseItem.description?.toLowerCase() || '';
-        const caseId = caseItem._id?.toString().toLowerCase() || '';
+        const caseId = 'cy-' + caseItem._id.toString().toLowerCase();
 
         return (
           userName.includes(searchText) ||
@@ -121,7 +116,7 @@ exports.getCases = async (req, res) => {
     res.status(200).json({
       success: true,
       count: cases.length,
-      data: cases
+      data: cases.map(item => Complaint.present(item))
     });
   } catch (err) {
     console.error('[ADMIN] Get cases error:', err);
@@ -152,7 +147,7 @@ exports.getCaseById = async (req, res) => {
 
     res.status(200).json({
       success: true,
-      data: complaint
+      data: Complaint.present(complaint)
     });
   } catch (err) {
     console.error('[ADMIN] Get case error:', err);
@@ -169,45 +164,29 @@ exports.getCaseById = async (req, res) => {
 // @route   PATCH /api/admin/cases/:id/status
 // @access  Private/Admin
 exports.updateCaseStatus = async (req, res) => {
-  try {
-    const { status } = req.body;
-
-    if (!ALLOWED_STATUSES.includes(status)) {
-      return res.status(400).json({
-        success: false,
-        error: 'Invalid case status'
-      });
-    }
-
-    const complaint = await Complaint.findByIdAndUpdate(
-      req.params.id,
-      { status },
-      {
-        new: true,
-        runValidators: true
-      }
-    )
-      .populate('user', 'name email profilePicture createdAt');
-
-    if (!complaint) {
-      return res.status(404).json({
-        success: false,
-        error: 'Case not found'
-      });
-    }
-
-    res.status(200).json({
-      success: true,
-      data: complaint
-    });
-  } catch (err) {
-    console.error('[ADMIN] Update case status error:', err);
-
-    res.status(400).json({
-      success: false,
-      error: err.message
-    });
+  const { status } = req.body || {};
+  if (!ALLOWED_STATUSES.includes(status)) {
+    return res.status(400).json({ success: false, error: 'Invalid case status' });
   }
+  const id = req.params.id;
+  if (!/^[0-9a-f]{24}$/i.test(id)) {
+    return res.status(400).json({ success: false, error: 'Invalid case ID' });
+  }
+
+  // Commit the new state and its timestamp together. Repeated clicks are a no-op.
+  const userFields = 'name email profilePicture createdAt';
+  const updated = await Complaint.findOneAndUpdate(
+    { _id: id, status: { $ne: status } },
+    {
+      $set: { status },
+      $push: { statusHistory: { status, changedAt: new Date() } }
+    },
+    { returnDocument: 'after', runValidators: true }
+  ).populate('user', userFields).lean();
+
+  const complaint = updated || await Complaint.findById(id).populate('user', userFields).lean();
+  if (!complaint) return res.status(404).json({ success: false, error: 'Case not found' });
+  res.json({ success: true, data: Complaint.present(complaint) });
 };
 
 

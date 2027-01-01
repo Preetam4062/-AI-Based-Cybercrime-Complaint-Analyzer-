@@ -17,6 +17,9 @@ import {
 } from 'lucide-react';
 
 import api from '../services/api';
+import { Priority } from '../components/CaseDetails';
+import { CaseFacts } from '../components/CaseReceipt';
+import { CASE_STATUSES, type ComplaintDraft } from '../services/complaints';
 
 interface CaseUser {
   _id: string;
@@ -25,7 +28,8 @@ interface CaseUser {
   profilePicture?: string;
 }
 
-interface CaseItem {
+interface CaseItem extends Partial<ComplaintDraft> {
+  caseId: string;
   _id: string;
   title?: string;
   description?: string;
@@ -104,12 +108,6 @@ const formatDate = (date?: string) => {
   });
 };
 
-const getCaseId = (id?: string) => {
-  if (!id) return 'CY-UNKNOWN';
-
-  return `CY-${String(id).slice(-8).toUpperCase()}`;
-};
-
 const getErrorMessage = (error: any) => {
   return (
     error?.response?.data?.message ||
@@ -154,7 +152,8 @@ const AdminDashboard: React.FC = () => {
       try {
         const response = await api.get('/admin/stats');
 
-        const data = response?.data || {};
+        const data = response.data?.data;
+        if (!data) throw new Error('Unable to confirm dashboard totals.');
 
         setStats({
           totalUsers: Number(data.totalUsers ?? data.users ?? 0),
@@ -237,13 +236,14 @@ const AdminDashboard: React.FC = () => {
       }
 
       const searchableText = [
+        item.incidentType,
         item.title,
         item.description,
         item.category,
         item.priority,
         item.user?.name,
         item.user?.email,
-        getCaseId(item._id),
+        item.caseId,
       ]
         .filter(Boolean)
         .join(' ')
@@ -259,29 +259,16 @@ const AdminDashboard: React.FC = () => {
     try {
       setUpdatingCase(true);
 
-      await api.patch(`/admin/cases/${selectedCase._id}/status`, {
+      const response = await api.patch(`/admin/cases/${selectedCase._id}/status`, {
         status: newStatus,
       });
 
-      setCases((previous) =>
-        previous.map((item) =>
-          item._id === selectedCase._id
-            ? {
-                ...item,
-                status: newStatus,
-              }
-            : item
-        )
-      );
-
-      setSelectedCase((previous) =>
-        previous
-          ? {
-              ...previous,
-              status: newStatus,
-            }
-          : null
-      );
+      const updated: CaseItem = response.data?.data;
+      if (updated?._id !== selectedCase._id || updated?.status !== newStatus) {
+        throw new Error('Update not confirmed');
+      }
+      setCases(items => items.map(row => row._id === updated._id ? updated : row));
+      setSelectedCase(current => current?._id === updated._id ? updated : current);
 
       setStats((previous) => {
         const updated = { ...previous };
@@ -543,12 +530,13 @@ const AdminDashboard: React.FC = () => {
 
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-medium">
-                          {item.title || 'Untitled Case'}
+                          {item.incidentType || item.title || 'Case'}
                         </p>
 
                         <p className="mt-1 truncate text-xs text-slate-500 dark:text-slate-400">
-                          {getCaseId(item._id)} • {formatDate(item.createdAt)}
+                          {item.caseId} • {formatDate(item.createdAt)}
                         </p>
+                        <Priority item={item} />
                       </div>
 
                       <span
@@ -692,12 +680,13 @@ const AdminDashboard: React.FC = () => {
                         <td className="px-5 py-4">
                           <div className="min-w-0">
                             <p className="max-w-[300px] truncate text-sm font-medium">
-                              {item.title || 'Untitled Case'}
+                              {item.incidentType || item.title || 'Case'}
                             </p>
 
                             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                              {getCaseId(item._id)}
+                              {item.caseId}
                             </p>
+                            <Priority item={item} />
                           </div>
                         </td>
 
@@ -867,12 +856,12 @@ const AdminDashboard: React.FC = () => {
           <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white shadow-2xl dark:bg-slate-900">
             <div className="sticky top-0 flex items-center justify-between border-b border-slate-200 bg-white px-6 py-5 dark:border-slate-800 dark:bg-slate-900">
               <div className="min-w-0">
-                <p className="text-xs font-medium uppercase tracking-wide text-blue-600 dark:text-blue-400">
-                  {getCaseId(selectedCase._id)}
+                <p className="break-all text-xs font-medium uppercase tracking-wide text-blue-600 dark:text-blue-400">
+                  {selectedCase.caseId}
                 </p>
 
                 <h2 className="mt-1 truncate text-xl font-semibold">
-                  {selectedCase.title || 'Untitled Case'}
+                  {selectedCase.incidentType || selectedCase.title || 'Case'}
                 </h2>
               </div>
 
@@ -925,25 +914,21 @@ const AdminDashboard: React.FC = () => {
               <div>
                 <p className="mb-2 text-sm font-semibold">Description</p>
 
-                <div className="rounded-xl border border-slate-200 p-4 text-sm leading-6 text-slate-600 dark:border-slate-800 dark:text-slate-300">
+                <div className="rounded-xl border border-slate-200 p-4 break-words whitespace-pre-wrap text-sm leading-6 text-slate-600 dark:border-slate-800 dark:text-slate-300">
                   {selectedCase.description || 'No description available.'}
                 </div>
               </div>
 
+              <CaseFacts item={selectedCase} />
               <div>
                 <p className="mb-3 text-sm font-semibold">Update Status</p>
 
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  {[
-                    'Pending',
-                    'Under Review',
-                    'Investigating',
-                    'Resolved',
-                  ].map((status) => (
+                  {CASE_STATUSES.map((status) => (
                     <button
                       key={status}
                       type="button"
-                      disabled={updatingCase}
+                      disabled={updatingCase || formatStatus(selectedCase.status) === status}
                       onClick={() => handleStatusUpdate(status)}
                       className={`rounded-xl border px-4 py-3 text-left text-sm font-medium transition ${
                         formatStatus(selectedCase.status) === status

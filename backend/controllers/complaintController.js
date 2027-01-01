@@ -1,4 +1,14 @@
+const { createHash } = require('node:crypto');
+const { extname } = require('node:path');
+const { examine } = require('../utils/evidence');
 const Complaint = require('../models/Complaint');
+const analyze = require('../utils/complaintAnalysis');
+
+const fail = (res, status, error) => res.status(status).json({ success: false, error });
+
+function readDescription(value) {
+  return typeof value === 'string' && value.trim().length <= 5000 ? value.trim() : '';
+}
 
 // @desc    Get all complaints for logged-in user
 // @route   GET /api/complaints
@@ -14,7 +24,7 @@ exports.getComplaints = async (req, res) => {
     res.status(200).json({
       success: true,
       count: complaints.length,
-      data: complaints
+      data: complaints.map(item => Complaint.present(item))
     });
   } catch (err) {
     console.error('[COMPLAINTS] Get complaints error:', err);
@@ -27,48 +37,132 @@ exports.getComplaints = async (req, res) => {
 };
 
 
-// @desc    Submit a new complaint
-// @route   POST /api/complaints
-// @access  Private
+// GET /api/complaints/track/:reference. Always scope the lookup to the signed-in user.
+exports.trackComplaint = async (req, res) => {
+  const key = req.params.reference.trim().replace(/^CY-/i, '').toLowerCase();
+  const owner = req.user.id;
+  let complaint;
+  if (/^[0-9a-f]{24}$/.test(key)) {
+    complaint = await Complaint.findOne({ user: owner, _id: key }).lean();
+  } else if (/^[0-9a-f]{8}$/.test(key)) {
+    // Older Cases screens displayed only the last 8 characters of the Mongo ID.
+    const matches = await Complaint.find({
+      user: owner,
+      $expr: { $eq: [{ $substrBytes: [{ $toString: '$_id' }, 16, 8] }, key] }
+    }).limit(2).lean();
+    if (matches.length > 1) {
+      return fail(res, 409, 'More than one case matches. Copy the full reference from Cases.');
+    }
+    complaint = matches[0];
+  } else {
+    return fail(res, 400, 'Copy a valid reference from Cases.');
+  }
+  if (!complaint) return fail(res, 404, 'Case not found in your account.');
+  res.set('Cache-Control', 'no-store');
+  res.json({ success: true, data: Complaint.present(complaint) });
+};
+
+async function checkFiles(req, res, description, loss) {
+  const result = await examine(description, loss, req.files);
+  if (result.invalid) {
+    fail(res, 400, 'Use an intact image, plain text or unlocked PDF of up to five pages.');
+    return;
+  }
+  if (result.busy) {
+    fail(res, 503, 'The evidence check is busy. Please retry or use a smaller file.');
+    return;
+  }
+  return result;
+}
+
+// The signed-in check saves no case and never returns extracted text.
+// Submission checks the final bytes independently of the preview.
+exports.previewEvidence = async (req, res) => {
+  const description = readDescription(req.body?.description);
+  if (req.body?.checkConsent !== 'true' || description.length < 50 ||
+      !/[\p{L}\p{N}]/u.test(description)) {
+    return fail(res, 400, 'Enter your description and choose Check files to continue.');
+  }
+  const result = await checkFiles(req, res, description, 0);
+  if (!result) return;
+  const { evidence, analysis } = result;
+  res.json({ success: true, data: {
+    evidence, basis: analysis.basis,
+    warning: analysis.state === 'review' ? analysis.explanation : undefined
+  } });
+};
+
+// Registration requires reviewed details and real attachments for both UI entry points.
 exports.createComplaint = async (req, res) => {
+  const { incidentType, platform, loss, consent, submissionId } = req.body || {};
+  const description = readDescription(req.body?.description);
+  if (!Complaint.incidentTypes.includes(incidentType)) return fail(res, 400, 'Choose an incident category.');
+  if (typeof platform !== 'string' || !/[\p{L}\p{N}]/u.test(platform) || platform.trim().length > 200) {
+    return fail(res, 400, 'Enter a platform of up to 200 characters.');
+  }
+  if (description.length < 50 || !/[\p{L}\p{N}]/u.test(description)) return fail(res, 400, 'Enter 50 to 5,000 characters describing the incident.');
+  if (typeof loss !== 'string' || !/^\d{1,12}(?:\.\d{1,2})?$/.test(loss)) {
+    return fail(res, 400, 'Enter the financial loss in rupees, or 0 for no loss.');
+  }
+  if (consent !== 'true') return fail(res, 400, 'Confirm the complaint and consent to review.');
+  if (typeof submissionId !== 'string' || !/^[0-9a-f]{32}$/.test(submissionId)) {
+    return fail(res, 400, 'Invalid submission reference.');
+  }
+
+  const fields = { description, incidentType, platform: platform.trim(), loss: Number(loss) };
+  const user = req.user.id;
+  const findPrevious = () => Complaint.findOne({ user, submissionId }).lean();
+  const replay = item => {
+    if (!item || Object.entries(fields).some(([k, v]) => item[k] !== v) ||
+        item.evidence?.length !== req.files.length ||
+        req.files.some((f, i) => item.evidence[i].sha256 !== f.sha256 || item.evidence[i].name !== f.originalname)) {
+      return fail(res, 409, 'Submission reference already used. Check Cases before submitting again.');
+    }
+    return res.json({ success: true, data: Complaint.present(item) });
+  };
+  const previous = await findPrevious();
+  if (previous) return replay(previous);
+
+  const result = await checkFiles(req, res, description, fields.loss);
+  if (!result) return;
+  const evidence = req.files.map((f, i) => ({
+    name: f.originalname, size: f.size, type: f.mimetype, sha256: f.sha256, ...result.evidence[i]
+  }));
+  const now = new Date();
+  const status = 'Under Review';
   try {
-    const { incidentType, description } = req.body;
-
-    if (!incidentType) {
-      return res.status(400).json({
-        success: false,
-        error: 'Incident type is required'
-      });
-    }
-
-    if (!description || !description.trim()) {
-      return res.status(400).json({
-        success: false,
-        error: 'Complaint description is required'
-      });
-    }
-
-    const complaint = await Complaint.create({
-      user: req.user.id,
-      incidentType,
-      description: description.trim(),
-      status: 'Under Review'
+    const item = await Complaint.create({
+      ...fields, user, submissionId, status, createdAt: now, consentedAt: now,
+      evidence, evidenceCount: evidence.length, evidenceBytes: req.files.map(f => f.buffer),
+      analysis: result.analysis, statusHistory: [{ status, changedAt: now }]
     });
-
-    res.status(201).json({
-      success: true,
-      data: complaint
-    });
+    return res.status(201).json({ success: true, data: Complaint.present(item) });
   } catch (err) {
-    console.error('[COMPLAINTS] Create complaint error:', err);
-
-    res.status(400).json({
-      success: false,
-      error: err.message
-    });
+    if (err.code !== 11000) throw err;
+    return replay(await findPrevious());
   }
 };
 
+exports.downloadEvidence = async (req, res) => {
+  const { id, fileId } = req.params;
+  const missing = () => fail(res, 404, 'Attachment not found.');
+  if (![id, fileId].every(v => /^[a-f0-9]{24}$/i.test(v))) return missing();
+  const filter = { _id: id, 'evidence._id': fileId };
+  if (req.user.role !== 'admin') filter.user = req.user.id;
+  const item = await Complaint.findOne(filter).select('evidence +evidenceBytes');
+  if (!item) return missing();
+  const i = item.evidence.findIndex(f => String(f._id) === fileId.toLowerCase());
+  const bytes = item.evidenceBytes?.[i];
+  if (!bytes) return missing();
+  const meta = item.evidence[i];
+  if (createHash('sha256').update(bytes).digest('hex') !== meta.sha256) {
+    return fail(res, 409, 'File integrity check failed. Contact the administrator.');
+  }
+  res.set('X-Content-Type-Options', 'nosniff');
+  res.set('Content-Security-Policy', "default-src 'none'; sandbox");
+  res.attachment('evidence-' + fileId + extname(meta.name).toLowerCase());
+  res.type('application/octet-stream').send(Buffer.from(bytes));
+};
 
 // @desc    Get dashboard statistics for logged-in user
 // @route   GET /api/complaints/stats
@@ -124,97 +218,10 @@ exports.getStats = async (req, res) => {
 };
 
 
-// @desc    Analyze a security complaint
-// @route   POST /api/complaints/analyze
-// @access  Private
-exports.analyzeComplaint = async (req, res) => {
-  try {
-    const { description } = req.body;
-
-    if (!description || !description.trim()) {
-      return res.status(400).json({
-        success: false,
-        error: 'Complaint description is required'
-      });
-    }
-
-    const text = description.toLowerCase();
-
-    let category = 'Suspicious Activity';
-    let risk = 'MEDIUM';
-
-    let explanation =
-      'The submitted complaint contains potentially suspicious security-related content.';
-
-    let action =
-      'Do not interact with suspicious links or files. Preserve the evidence and report the incident.';
-
-    // Phishing / Credential Theft
-    if (
-      text.includes('password') ||
-      text.includes('otp') ||
-      text.includes('verify account') ||
-      text.includes('login')
-    ) {
-      category = 'Phishing / Credential Theft';
-      risk = 'HIGH';
-
-      explanation =
-        'The complaint contains indicators commonly associated with phishing or attempts to obtain account credentials.';
-
-      action =
-        'Do not provide passwords or OTPs. Avoid clicking links and report the message to the relevant service provider.';
-    }
-
-    // Malware
-    else if (
-      text.includes('virus') ||
-      text.includes('malware') ||
-      text.includes('ransomware') ||
-      text.includes('trojan')
-    ) {
-      category = 'Malware';
-      risk = 'HIGH';
-
-      explanation =
-        'The complaint mentions potentially malicious software or activity that may compromise a device or system.';
-
-      action =
-        'Disconnect the affected device from the network if necessary, preserve evidence, and run a trusted security scan.';
-    }
-
-    // Financial Fraud
-    else if (
-      text.includes('money') ||
-      text.includes('payment') ||
-      text.includes('bank') ||
-      text.includes('transaction')
-    ) {
-      category = 'Financial / Fraud';
-      risk = 'HIGH';
-
-      explanation =
-        'The complaint contains financial or transaction-related indicators that may be associated with fraud.';
-
-      action =
-        'Contact your bank or payment provider immediately and do not share financial credentials or verification codes.';
-    }
-
-    res.status(200).json({
-      success: true,
-      data: {
-        category,
-        risk,
-        explanation,
-        action
-      }
-    });
-  } catch (err) {
-    console.error('[COMPLAINTS] Analyze complaint error:', err);
-
-    res.status(500).json({
-      success: false,
-      error: err.message
-    });
-  }
+// Legacy text preview is read-only. It cannot register a case or set its AI priority.
+exports.analyzeComplaint = (req, res) => {
+  const description = readDescription(req.body?.description);
+  if (!description) return fail(res, 400, 'Enter a description of up to 5,000 characters.');
+  const { incidentType, analysis } = analyze(description);
+  res.json({ success: true, data: { ...analysis, incidentType } });
 };

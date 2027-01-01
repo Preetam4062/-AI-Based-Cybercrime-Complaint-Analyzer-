@@ -19,6 +19,10 @@ const router = express.Router();
 // 1. Valid JWT
 // 2. role === "admin"
 router.use(protect, authorize('admin'));
+router.use((req, res, next) => {
+  res.set('Cache-Control', 'private, no-store');
+  next();
+});
 
 router.get('/stats', getDashboardStats);
 

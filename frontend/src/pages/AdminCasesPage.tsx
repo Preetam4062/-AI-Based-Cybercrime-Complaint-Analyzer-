@@ -10,13 +10,13 @@ import {
   X,
 } from 'lucide-react';
 
-type CaseStatus =
-  | 'Pending'
-  | 'Under Review'
-  | 'Investigating'
-  | 'Resolved';
+import api from '../services/api';
+import { Priority } from '../components/CaseDetails';
+import { CaseFacts } from '../components/CaseReceipt';
+import { CASE_STATUSES as STATUS_OPTIONS, caseMessage, type CaseStatus, type ComplaintDraft } from '../services/complaints';
 
-interface CaseItem {
+interface CaseItem extends Partial<ComplaintDraft> {
+  caseId: string;
   _id?: string;
   id?: string;
   title?: string;
@@ -31,19 +31,6 @@ interface CaseItem {
   email?: string;
   name?: string;
 }
-
-const API_BASE_URL =
-  import.meta.env.VITE_API_URL ||
-  (import.meta.env.PROD
-    ? '/api'
-    : 'http://localhost:5000/api');
-
-const STATUS_OPTIONS: CaseStatus[] = [
-  'Pending',
-  'Under Review',
-  'Investigating',
-  'Resolved',
-];
 
 const normalizeStatus = (status?: string): CaseStatus => {
   const value = String(status || '').toLowerCase();
@@ -61,14 +48,6 @@ const normalizeStatus = (status?: string): CaseStatus => {
   }
 
   return 'Pending';
-};
-
-const getCaseId = (item: CaseItem) => {
-  const id = item._id || item.id || '';
-
-  return id
-    ? `CY-${id.slice(-8).toUpperCase()}`
-    : 'CY-UNKNOWN';
 };
 
 const getCaseDate = (item: CaseItem) => {
@@ -146,33 +125,14 @@ export const AdminCasesPage: React.FC = () => {
 
       setError('');
 
-      const response = await fetch(
-        `${API_BASE_URL}/admin/cases`
-      );
-
-      if (!response.ok) {
-        throw new Error(
-          `Request failed with status ${response.status}`
-        );
+      const response = await api.get('/admin/cases', { timeout: 12000 });
+      if (!Array.isArray(response.data?.data) || response.data.data.some((item: CaseItem) => !item.caseId)) {
+        throw new Error('Invalid cases response');
       }
-
-      const data = await response.json();
-
-      const receivedCases = Array.isArray(data)
-        ? data
-        : Array.isArray(data?.cases)
-          ? data.cases
-          : Array.isArray(data?.data)
-            ? data.data
-            : [];
-
-      setCases(receivedCases);
+      setCases(response.data.data);
+      setSelectedCase(old => old ? response.data.data.find((c: CaseItem) => c._id === old._id) ?? null : null);
     } catch (err) {
-      console.error('Failed to load admin cases:', err);
-
-      setError(
-        'Unable to load cases. Please make sure the backend is running.'
-      );
+      setError(caseMessage(err, 'Unable to load cases. Please try again.'));
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -193,7 +153,8 @@ export const AdminCasesPage: React.FC = () => {
         statusFilter === 'All' || status === statusFilter;
 
       const searchableText = [
-        getCaseId(item),
+        item.caseId,
+        item.incidentType,
         item.title,
         item.description,
         item.name,
@@ -223,52 +184,13 @@ export const AdminCasesPage: React.FC = () => {
     try {
       setUpdatingId(id);
 
-      const response = await fetch(
-        `${API_BASE_URL}/admin/cases/${id}/status`,
-        {
-          method: 'PATCH',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            status: newStatus,
-          }),
-        }
-      );
-
-      if (!response.ok) {
-        throw new Error(
-          `Request failed with status ${response.status}`
-        );
-      }
-
-      setCases((current) =>
-        current.map((caseItem) =>
-          (caseItem._id || caseItem.id) === id
-            ? {
-                ...caseItem,
-                status: newStatus,
-              }
-            : caseItem
-        )
-      );
-
-      setSelectedCase((current) =>
-        current &&
-        (current._id || current.id) === id
-          ? {
-              ...current,
-              status: newStatus,
-            }
-          : current
-      );
+      const response = await api.patch('/admin/cases/' + id + '/status', { status: newStatus });
+      const updated: CaseItem = response.data?.data;
+      if (updated?._id !== id || updated?.status !== newStatus) throw new Error('Update not confirmed');
+      setCases(items => items.map(row => row._id === id ? updated : row));
+      setSelectedCase(current => current?._id === id ? updated : current);
     } catch (err) {
-      console.error(
-        'Failed to update case status:',
-        err
-      );
-
-      alert('Unable to update case status.');
+      alert(caseMessage(err, 'Unable to confirm the update. Reload the case to check its status.'));
     } finally {
       setUpdatingId(null);
     }
@@ -487,17 +409,18 @@ export const AdminCasesPage: React.FC = () => {
 
                     return (
                       <tr
-                        key={id || getCaseId(item)}
+                        key={id || item.caseId}
                         className="border-b border-slate-100 last:border-0 dark:border-slate-800/70"
                       >
                         <td className="px-5 py-4">
                           <div>
                             <p className="font-semibold text-slate-900 dark:text-white">
-                              {getCaseId(item)}
+                              {item.caseId}
                             </p>
+                            <Priority item={item} />
 
                             <p className="mt-1 max-w-xs truncate text-sm text-slate-500 dark:text-slate-400">
-                              {item.title ||
+                              {item.incidentType || item.title ||
                                 item.description ||
                                 'Cybersecurity case'}
                             </p>
@@ -565,8 +488,8 @@ export const AdminCasesPage: React.FC = () => {
                   Case Details
                 </p>
 
-                <h2 className="mt-1 text-lg font-bold">
-                  {getCaseId(selectedCase)}
+                <h2 className="mt-1 break-all text-lg font-bold">
+                  {selectedCase.caseId}
                 </h2>
               </div>
 
@@ -587,7 +510,7 @@ export const AdminCasesPage: React.FC = () => {
                 </p>
 
                 <p className="mt-2 text-sm font-medium">
-                  {selectedCase.title ||
+                  {selectedCase.incidentType || selectedCase.title ||
                     'Cybersecurity Case'}
                 </p>
               </div>
@@ -597,11 +520,13 @@ export const AdminCasesPage: React.FC = () => {
                   Description
                 </p>
 
-                <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-600 dark:text-slate-300">
+                <p className="mt-2 break-words whitespace-pre-wrap text-sm leading-6 text-slate-600 dark:text-slate-300">
                   {selectedCase.description ||
                     'No description available.'}
                 </p>
               </div>
+
+              <CaseFacts item={selectedCase} />
 
               <div className="grid gap-4 sm:grid-cols-2">
 
@@ -654,7 +579,7 @@ export const AdminCasesPage: React.FC = () => {
                       <button
                         key={status}
                         type="button"
-                        disabled={isUpdating}
+                        disabled={isUpdating || selectedCase.status === status}
                         onClick={() =>
                           updateStatus(
                             selectedCase,

@@ -8,7 +8,7 @@ import {
 } from 'recharts';
 import { 
   ShieldAlert, Activity, Shield, AlertTriangle, 
-  Search, Zap, Lock, ServerCrash, Clock, FileWarning, Download
+  Search, Zap, Lock, ClipboardList, Clock, FileWarning, Download
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -66,18 +66,21 @@ const itemVariants = {
 };
 
 export default function Dashboard() {
-  const [stats, setStats] = useState({ total: 1240, resolved: 890, pending: 45, chartData: [] });
+  const [stats, setStats] = useState<{
+    total: number; resolved: number; pending: number;
+    chartData: { name: string; value: number }[];
+  } | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const statsRes = await api.get('/complaints/stats');
+        const statsRes = await api.get('/complaints/stats', { timeout: 12000 });
         if (statsRes?.data?.data) {
-          setStats(prev => ({ ...prev, ...statsRes.data.data }));
+          setStats(statsRes.data.data);
         }
-      } catch (err) {
-        console.warn('API stats fetch fallback active:', err);
+      } catch {
+        setStats(null);
       } finally {
         setLoading(false);
       }
@@ -146,23 +149,23 @@ export default function Dashboard() {
           </Card>
         </motion.div>
 
-        {/* KPI: Threats & Vulnerabilities */}
+        {/* KPI: User cases */}
         <motion.div variants={itemVariants} className="lg:col-span-2">
           <Card className="border-white/10 bg-slate-950/80 backdrop-blur-xl h-full flex flex-col justify-between shadow-xl transition-all duration-300 hover:-translate-y-1 hover:border-white/20">
             <CardHeader className="pb-2 flex flex-row items-center justify-between">
-              <CardTitle className="text-xs font-bold text-slate-400 uppercase tracking-widest">Active Threats</CardTitle>
-              <ServerCrash className="w-4 h-4 text-orange-500" />
+              <CardTitle className="text-xs font-bold text-slate-400 uppercase tracking-widest">My open cases</CardTitle>
+              <ClipboardList className="w-4 h-4 text-orange-500" />
             </CardHeader>
             <CardContent>
-              <div className="text-4xl font-extrabold text-white mb-2">{stats.pending || 42}</div>
+              <div className="text-4xl font-extrabold text-white mb-2">{stats?.pending ?? 'Unavailable'}</div>
               <div className="flex items-center gap-6 text-xs mt-4 pt-4 border-t border-white/10">
                 <div>
-                  <span className="text-slate-400 block text-[10px] uppercase font-bold mb-0.5">Critical</span>
-                  <span className="text-red-500 font-extrabold text-lg">12</span>
+                  <span className="text-slate-400 block text-[10px] uppercase font-bold mb-0.5">Total filed</span>
+                  <span className="text-slate-200 font-extrabold text-lg">{stats?.total ?? "N/A"}</span>
                 </div>
                 <div>
-                  <span className="text-slate-400 block text-[10px] uppercase font-bold mb-0.5">High</span>
-                  <span className="text-orange-500 font-extrabold text-lg">30</span>
+                  <span className="text-slate-400 block text-[10px] uppercase font-bold mb-0.5">Resolved</span>
+                  <span className="text-emerald-400 font-extrabold text-lg">{stats?.resolved ?? "N/A"}</span>
                 </div>
               </div>
             </CardContent>
@@ -295,36 +298,41 @@ export default function Dashboard() {
           </Card>
         </motion.div>
 
-        {/* CHART: Resolution Status (Pie) */}
+        {/* CHART: Incident categories */}
         <motion.div variants={itemVariants} className="lg:col-span-2">
           <Card className="border-white/10 bg-slate-950/80 backdrop-blur-xl h-[360px] flex flex-col shadow-xl">
             <CardHeader>
-              <CardTitle className="text-base font-bold text-white">Resolution Status</CardTitle>
+              <CardTitle className="text-base font-bold text-white">My cases by type</CardTitle>
             </CardHeader>
             <CardContent className="flex-1">
-              <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-                <PieChart>
-                  <Pie
-                    data={stats.chartData?.length ? stats.chartData : [{name: 'Resolved', value: 890}, {name: 'Pending', value: 45}, {name: 'Investigating', value: 120}]}
-                    cx="50%"
-                    cy="45%"
-                    innerRadius={60}
-                    outerRadius={90}
-                    paddingAngle={5}
-                    dataKey="value"
-                    stroke="none"
-                  >
-                    {stats.chartData?.length 
-                      ? stats.chartData.map((entry: any, index: number) => <Cell key={`cell-${index}`} fill={PIE_COLORS[index % PIE_COLORS.length]} />)
-                      : PIE_COLORS.map((color, index) => <Cell key={`cell-${index}`} fill={color} />)
-                    }
-                  </Pie>
-                  <Tooltip 
-                    contentStyle={{ backgroundColor: '#0f172a', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '12px', color: '#fff' }}
-                  />
-                  <Legend verticalAlign="bottom" height={36} iconType="circle"/>
-                </PieChart>
-              </ResponsiveContainer>
+              {stats?.chartData?.length ? (
+                <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+                  <PieChart>
+                    <Pie
+                      data={stats.chartData}
+                      cx="50%"
+                      cy="45%"
+                      innerRadius={60}
+                      outerRadius={90}
+                      paddingAngle={5}
+                      dataKey="value"
+                      stroke="none"
+                    >
+                      {stats.chartData.map((entry, index) => (
+                        <Cell key={entry.name} fill={PIE_COLORS[index % PIE_COLORS.length]} />
+                      ))}
+                    </Pie>
+                    <Tooltip
+                      contentStyle={{ backgroundColor: '#0f172a', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '12px', color: '#fff' }}
+                    />
+                    <Legend verticalAlign="bottom" height={36} iconType="circle"/>
+                  </PieChart>
+                </ResponsiveContainer>
+              ) : (
+                <p className="text-sm text-slate-400">
+                  {stats ? 'No complaints filed yet.' : 'Case information is unavailable.'}
+                </p>
+              )}
             </CardContent>
           </Card>
         </motion.div>

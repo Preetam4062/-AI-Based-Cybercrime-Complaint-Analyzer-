@@ -1,5 +1,6 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap');
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 /* ---------------------------------------------------- */
 /* DARK MODE VARIABLES (UNTOUCHED & PRESERVED)          */
@@ -50,15 +51,31 @@
   --transition: 0.3s cubic-bezier(0.4, 0, 0.2, 1); 
 }
 
-* { box-sizing: border-box; margin: 0; padding: 0; }
+@layer base {
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
 
-body {
-  font-family: var(--font-ui);
-  background-color: var(--bg) !important;
-  color: var(--text-main) !important;
-  min-height: 100vh;
-  overflow-x: hidden;
-  transition: background 0.3s ease, color 0.3s ease;
+  body {
+    font-family: var(--font-ui);
+    background-color: var(--bg);
+    color: var(--text-main);
+    min-height: 100vh;
+    overflow-x: hidden;
+    transition: background 0.3s ease, color 0.3s ease;
+  }
+
+  html:not(.dark) body,
+  html:not(.dark) main,
+  html:not(.dark) section,
+  html:not(.dark) aside,
+  html:not(.dark) header,
+  html:not(.dark) nav {
+    background-color: #ffffff;
+    color: #0f172a;
+  }
 }
 
 ::-webkit-scrollbar { width: 6px; height: 6px; }
@@ -69,16 +86,6 @@ body {
 /* ---------------------------------------------------- */
 /* COMPREHENSIVE LIGHT MODE OVERRIDES USING WILDCARDS   */
 /* ---------------------------------------------------- */
-html:not(.dark) body,
-html:not(.dark) div,
-html:not(.dark) main,
-html:not(.dark) section,
-html:not(.dark) aside,
-html:not(.dark) header,
-html:not(.dark) nav {
-  background-color: #ffffff;
-  color: #0f172a;
-}
 
 /* Force pure white background on all dark containers in Light mode */
 html:not(.dark) [class*="bg-[#030712]"],

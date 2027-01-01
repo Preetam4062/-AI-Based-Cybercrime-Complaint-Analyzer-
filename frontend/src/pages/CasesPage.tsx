@@ -18,14 +18,10 @@ import api from '../services/api';
    TYPES
 ============================================================= */
 
-interface Complaint {
-  _id: string;
-  incidentType: string;
-  description: string;
-  status: string;
-  createdAt: string;
-  user?: string;
-}
+import { Link } from 'react-router-dom';
+import { Priority } from '../components/CaseDetails';
+import { CaseFacts } from '../components/CaseReceipt';
+import { CASE_STATUSES as STATUS_TYPES, caseMessage, trackerLink, type Complaint } from '../services/complaints';
 
 /* =============================================================
    COLORS
@@ -53,15 +49,11 @@ const INCIDENT_TYPES = [
   'Phishing',
   'Malware',
   'Data Breach',
+  'Account Hack',
+  'Financial Fraud',
+  'Harassment',
   'Identity Theft',
   'Other',
-];
-
-const STATUS_TYPES = [
-  'Pending',
-  'Under Review',
-  'Investigating',
-  'Resolved',
 ];
 
 /* =============================================================
@@ -73,6 +65,7 @@ export default function CasesPage() {
 
   const [cases, setCases] = useState<Complaint[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
 
   const [search, setSearch] = useState('');
   const [filterType, setFilterType] = useState('');
@@ -89,53 +82,31 @@ export default function CasesPage() {
   ========================================================= */
 
   const loadCases = useCallback(async () => {
+    setLoading(true);
+    setLoadError('');
     try {
-      setLoading(true);
-
-      const response = await api.get('/complaints');
-
-      const complaints = response.data?.data;
-
-      if (!Array.isArray(complaints)) {
-        throw new Error('Invalid cases response from server');
+      const response = await api.get('/complaints', { timeout: 12000 });
+      const complaints: Complaint[] = response.data?.data;
+      if (!Array.isArray(complaints) || complaints.some(item => !item.caseId)) {
+        throw new Error('Invalid cases response');
       }
-
       setCases(complaints);
-    } catch (error: any) {
-      console.error(
-        '[CASES] Failed to load cases:',
-        error
-      );
-
-      const message =
-        error?.response?.data?.error ||
-        'Unable to load your cases.';
-
-      showToast(message, 'error');
+      setSelectedCase(old => old ? complaints.find(c => c._id === old._id) ?? null : null);
+    } catch (error) {
+      setCases([]);
+      setSelectedCase(null);
+      setLoadError(caseMessage(error, 'Could not load cases. Use Refresh to try again.'));
     } finally {
       setLoading(false);
     }
-  }, [showToast]);
+  }, []);
 
   useEffect(() => {
-    loadCases();
+    void loadCases();
+    const onVisible = () => { if (!document.hidden) void loadCases(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
   }, [loadCases]);
-
-  /* =========================================================
-     CASE ID
-  ========================================================= */
-
-  const getCaseId = (id: string) => {
-    if (!id) {
-      return '—';
-    }
-
-    return `CY-${id.slice(-8).toUpperCase()}`;
-  };
-
-  /* =========================================================
-     DATE FORMAT
-  ========================================================= */
 
   const formatDate = (date: string) => {
     if (!date) {
@@ -163,7 +134,7 @@ export default function CasesPage() {
     const result = cases.filter((item) => {
       const query = search.trim().toLowerCase();
 
-      const caseId = getCaseId(item._id).toLowerCase();
+      const caseId = item.caseId.toLowerCase();
       const type = String(
         item.incidentType || ''
       ).toLowerCase();
@@ -179,6 +150,7 @@ export default function CasesPage() {
       const matchesSearch =
         !query ||
         caseId.includes(query) ||
+        ('cy-' + item._id.slice(-8).toLowerCase()) === query ||
         type.includes(query) ||
         description.includes(query) ||
         status.includes(query);
@@ -204,8 +176,8 @@ export default function CasesPage() {
 
       switch (sortCol) {
         case 'id':
-          valueA = getCaseId(a._id).toLowerCase();
-          valueB = getCaseId(b._id).toLowerCase();
+          valueA = a.caseId.toLowerCase();
+          valueB = b.caseId.toLowerCase();
           break;
 
         case 'type':
@@ -310,7 +282,7 @@ export default function CasesPage() {
     ];
 
     const rows = filtered.map((item) => [
-      getCaseId(item._id),
+      item.caseId,
       item.incidentType,
       item.status,
       formatDate(item.createdAt),
@@ -425,7 +397,7 @@ export default function CasesPage() {
               variant="outline"
               onClick={exportCSV}
               disabled={filtered.length === 0}
-              className="h-10 w-full sm:w-auto px-4 text-blue-400 border-blue-500/25 bg-blue-500/5 hover:bg-blue-500/10 hover:text-blue-300 rounded-lg text-sm font-semibold disabled:opacity-40"
+              className="h-10 w-full sm:w-auto px-4 text-blue-400 border-blue-500/25 bg-blue-500/5 hover:bg-blue-500/10 hover:text-blue-700 dark:text-blue-300 rounded-lg text-sm font-semibold disabled:opacity-40"
             >
               <span className="mr-2 text-base leading-none">
                 ↓
@@ -579,7 +551,9 @@ export default function CasesPage() {
                 LOADING
             ================================================== */}
 
-            {loading ? (
+            {loadError ? (
+              <p role="alert" className="p-5 text-red-700 dark:text-red-300">{loadError}</p>
+            ) : loading ? (
 
               <div className="py-16 text-center">
 
@@ -687,7 +661,7 @@ export default function CasesPage() {
                                 type="button"
                                 variant="ghost"
                                 onClick={clearFilters}
-                                className="mt-3 text-xs text-blue-400 hover:text-blue-300"
+                                className="mt-3 text-xs text-blue-400 hover:text-blue-700 dark:text-blue-300"
                               >
                                 Clear filters
                               </Button>
@@ -712,10 +686,12 @@ export default function CasesPage() {
 
                           <td className="px-4 py-3.5">
 
-                            <span className="font-mono text-xs md:text-sm font-semibold text-blue-400">
-                              {getCaseId(item._id)}
-                            </span>
-
+                            <Link to={trackerLink(item.caseId)}
+                              className="font-mono text-xs font-semibold text-blue-400 hover:underline"
+                              aria-label={'Track ' + item.caseId}>
+                              {item.caseId}
+                            </Link>
+                            <div className="mt-1"><Priority item={item} /></div>
                           </td>
 
                           {/* Type */}
@@ -842,8 +818,8 @@ export default function CasesPage() {
                   Case Details
                 </p>
 
-                <h3 className="text-lg font-bold text-white mt-1">
-                  {getCaseId(selectedCase._id)}
+                <h3 className="text-base font-bold text-white mt-1 break-all">
+                  {selectedCase.caseId}
                 </h3>
 
               </div>
@@ -933,6 +909,7 @@ export default function CasesPage() {
 
               </div>
 
+              <CaseFacts item={selectedCase} />
               {/* Status information */}
 
               <div className="p-4 rounded-lg border border-blue-500/10 bg-blue-500/5">
@@ -953,7 +930,10 @@ export default function CasesPage() {
 
             {/* Footer */}
 
-            <div className="flex justify-end p-5 border-t border-white/10">
+            <div className="flex justify-end items-center gap-5 p-5 border-t border-white/10">
+              <Link to={trackerLink(selectedCase.caseId)} className="text-sm text-blue-700 dark:text-blue-300 hover:underline">
+                Track case
+              </Link>
 
               <Button
                 type="button"

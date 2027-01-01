@@ -22,7 +22,7 @@ export function AnimatedSidebar({ isOpen, setIsOpen }: { isOpen?: boolean; setIs
       initial={{ x: -256 }}
       animate={{ x: isOpen ? 0 : -256 }}
       transition={{ type: 'spring', bounce: 0, duration: 0.3 }}
-      className="flex flex-col w-64 h-screen border-r border-slate-800/50 bg-slate-950/90 backdrop-blur-2xl fixed left-0 top-0 z-50 shadow-2xl"
+      className="flex flex-col w-64 h-dvh border-r border-slate-800/50 bg-slate-950/90 backdrop-blur-2xl fixed left-0 top-0 z-50 shadow-2xl"
     >
       <div className="flex items-center gap-3 p-6 pt-8">
         <div className="bg-gradient-to-br from-blue-500 to-cyan-500 p-2 rounded-xl shadow-[0_0_15px_rgba(59,130,246,0.3)]">
@@ -33,7 +33,7 @@ export function AnimatedSidebar({ isOpen, setIsOpen }: { isOpen?: boolean; setIs
         </span>
       </div>
 
-      <nav className="flex-1 px-4 py-6 space-y-2">
+      <nav className="min-h-0 flex-1 overflow-y-auto px-4 py-6 space-y-2">
         {navItems.map((item) => (
           <NavLink
             key={item.path}

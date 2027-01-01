@@ -44,6 +44,8 @@ import CompareReportsPage from './pages/CompareReportsPage';
 import NotFoundPage from './pages/NotFoundPage';
 
 function AppInner() {
+  const [draft, setDraft] = React.useState<{text: string; file?: File} | null>(null);
+  const clearDraft = React.useCallback(() => setDraft(null), []);
   const { user, loading } = useContext(AuthContext);
   const { theme } = useContext(AppContext);
 
@@ -56,6 +58,8 @@ function AppInner() {
       document.documentElement.classList.remove('dark');
     }
   }, [theme]);
+
+  useEffect(() => { if (!user) clearDraft(); }, [user, clearDraft]);
 
   if (loading) {
     return (
@@ -132,7 +136,7 @@ function AppInner() {
           {/* ANALYZE */}
           <Route
             path="/analyze"
-            element={<AnalyzePage />}
+            element={<AnalyzePage onDraft={setDraft} />}
           />
 
           {/* SECURITY ARTIFACT SCANNER */}
@@ -156,7 +160,7 @@ function AppInner() {
           {/* AI COMPLAINT CENTRE */}
           <Route
             path="/complaint-centre"
-            element={<ComplaintCentrePage />}
+            element={<ComplaintCentrePage initial={draft} clear={clearDraft} />}
           />
 
           {/* THREAT INTELLIGENCE */}
